@@ -727,7 +727,7 @@ class MainActivity : Activity() {
         }
         // panel open (the search field takes its own Back in SearchField.onKeyPreIme)
         val inList = channelList.hasFocus()
-        val inSettings = tabs.hasFocus()
+        val inSettings = tabs.hasFocus() || settings.hasFocus()
         when {
             code == KeyEvent.KEYCODE_BACK -> {
                 when {
@@ -1498,20 +1498,10 @@ class MainActivity : Activity() {
             background = box()
             setPadding(dp(18), dp(12), dp(18), dp(12))
         }
-        // name and version, and the lists on
+        // name and version, then the commands
         val titleRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        header = text(14f, bold = true)
-        titleRow.addView(header, LinearLayout.LayoutParams(-2, -2).apply { rightMargin = dp(12) })
-        listTitle = text(13f, Color.parseColor("#BBBBBB")).apply { gravity = Gravity.END }
-        titleRow.addView(listTitle, LinearLayout.LayoutParams(0, -2, 1f))
-        chan.addView(titleRow)
-        // the two views as tabs (the one on show is filled), then the commands
-        tabs = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        tabChannels = button("Canali") { setMode(false); focusChannels() }
-        tabGuide = button("Guida TV") { setMode(true); focusChannels() }
-        tabs.addView(tabChannels, LinearLayout.LayoutParams(-2, -2).apply { rightMargin = dp(6) })
-        tabs.addView(tabGuide, LinearLayout.LayoutParams(-2, -2).apply { rightMargin = dp(6) })
-        tabs.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
+        header = text(15f, bold = true)
+        titleRow.addView(header, LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = dp(8) })
         settings = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         listButton = button("Elenchi") { chooseLists() }
         for (b in listOf(
@@ -1520,7 +1510,16 @@ class MainActivity : Activity() {
             button("Azzera visti") { resetStats() },
             button("Esci") { finish() },
         )) settings.addView(b, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(6) })
-        tabs.addView(settings)
+        titleRow.addView(settings)
+        chan.addView(titleRow)
+        // the two views as tabs (the one on show is filled), and the lists on
+        tabs = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        tabChannels = button("Canali") { setMode(false); focusChannels() }
+        tabGuide = button("Guida TV") { setMode(true); focusChannels() }
+        tabs.addView(tabChannels, LinearLayout.LayoutParams(-2, -2).apply { rightMargin = dp(6) })
+        tabs.addView(tabGuide, LinearLayout.LayoutParams(-2, -2).apply { rightMargin = dp(12) })
+        listTitle = text(13f, Color.parseColor("#BBBBBB")).apply { gravity = Gravity.END }
+        tabs.addView(listTitle, LinearLayout.LayoutParams(0, -2, 1f))
         chan.addView(tabs, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
         updateTabs()
         search = SearchField(this).apply {
@@ -1677,7 +1676,7 @@ class MainActivity : Activity() {
                 val col = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
                 val line = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
                 line.addView(rowText(18f, Color.WHITE, Color.parseColor("#111111"), bold = true), LinearLayout.LayoutParams(0, -2, 1f))
-                line.addView(rowText(12f, Color.parseColor("#B0B0B0"), Color.parseColor("#444444")).apply { maxWidth = dp(240) },
+                line.addView(rowText(12f, Color.parseColor("#B0B0B0"), Color.parseColor("#444444")).apply { maxWidth = dp(170) },
                     LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(10) })
                 col.addView(line)
                 col.addView(rowText(14f, Color.parseColor("#D8D8D8"), Color.parseColor("#222222")))
