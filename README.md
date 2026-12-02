@@ -18,12 +18,12 @@ Samsung TV Plus, regionali…), riscritta in Kotlin. Il player è ExoPlayer (HLS
 | ⏯ | ricarica il canale | nell'elenco: **inizio / fine** dell'elenco |
 | ≡ Menu | **ricerca**: pannello aperto e tastiera nel campo Cerca | dall'elenco al campo di ricerca e, ripremuto, di nuovo nell'elenco |
 | ≡ Menu tenuto premuto | **riscarica gli elenchi** | idem |
-| ▲ in cima all'elenco | | campo di ricerca, poi la riga in alto con **Canali / Guida TV** e i comandi **Elenchi, Aggiorna, Azzera visti, Esci**; ▼ torna nell'elenco |
+| ▲ in cima all'elenco | | campo di ricerca, poi la riga in alto con **Canali / Guida TV** e **Elenchi**; ▼ torna nell'elenco |
 | 0–9 | numero del canale (LCN) | idem |
-| Indietro | apre il **pannello** | tastiera aperta: la chiude e torna nell'elenco (ricerca tenuta); con una ricerca attiva: la **annulla** e torna dov'eri prima di cercare; altrimenti chiude il pannello (per uscire: **Esci**) |
+| Indietro | apre il **pannello** | tastiera aperta: la chiude e torna nell'elenco; altrimenti **torna al canale** (la ricerca resta finché non premi ✕). Per uscire dall'app: tasto **Home** |
 
 - **Pannello**, semitrasparente così il video resta visibile dietro: a **sinistra** in alto i pulsanti **Canali** e
-  **Guida TV** (quello attivo è pieno e col pallino) e i comandi **Elenchi, Aggiorna, Azzera visti, Esci**, sotto il
+  **Guida TV** (quello attivo è pieno e col pallino) e il pulsante **Elenchi**, sotto il
   campo di ricerca con **✕ Azzera ricerca** e l'**elenco** (la riga selezionata è chiara con il testo scuro). A
   **destra** la **scheda** della riga selezionata: logo, numero e nome del canale, cartella, programma in onda con
   orario, minuti mancanti, barra di avanzamento e **descrizione**, e il programma successivo.
@@ -34,7 +34,7 @@ Samsung TV Plus, regionali…), riscritta in Kotlin. Il player è ExoPlayer (HLS
 - **Ricerca**: cerca nel nome, nel numero, nel **programma in onda** e nella **cartella** (elenco, gruppo, categoria).
   OK (o «Vai») sulla tastiera **non avvia nulla**: chiude la tastiera e porta sul primo risultato. La ricerca
   **resta attiva**: guardi un canale, riapri il pannello e trovi ancora l'elenco filtrato, sul canale dove eri, finché
-  non premi Indietro o **✕ Azzera ricerca**; allora torna tutto l'elenco **sul punto dove eri prima di cercare**.
+  non premi **✕ Azzera ricerca**; allora torna tutto l'elenco **sul punto dove eri prima di cercare**.
   Canali e Guida TV hanno ognuno la sua ricerca e la sua posizione, tenute quando si passa dall'una all'altra.
 - **Elenchi**: una sola schermata con **tutti gli elenchi**: in cima gli *Attivi*, poi le sezioni come nell'addon:
   *Liste WLTV* (DTT, Vari, Regionali, Radio, Pluto TV, Samsung TV, Rakuten, WeDoTv…), *TV dal mondo* (un elenco per
@@ -58,7 +58,7 @@ Samsung TV Plus, regionali…), riscritta in Kotlin. Il player è ExoPlayer (HLS
   all'elenco. I preferiti sono salvati per intero, quindi **restano anche se spegni l'elenco** da cui vengono e
   partecipano alla ricerca.
 - **Più guardati**: l'app conta il tempo di visione di ogni canale; il blocco *◆ Più guardati* in cima mostra i
-  canali visti per almeno un minuto, in ordine di tempo, con il totale. *Azzera più guardati* li cancella.
+  canali visti per almeno un minuto, in ordine di tempo, con il totale. Si azzerano solo cancellando i dati dell'app.
 - **Ricerca vocale**: premi ≡ (o *Cerca*), poi il tasto microfono della tastiera Fire TV e di' il nome
   del canale («Rai tre», «canale cinque», «la sette», «venti») oppure di un **programma in onda** («Un posto al
   sole»): trova il canale che lo sta trasmettendo. I risultati compaiono mentre parli; «Vai» sulla

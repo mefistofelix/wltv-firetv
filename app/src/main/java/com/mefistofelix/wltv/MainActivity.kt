@@ -61,7 +61,7 @@ import java.util.concurrent.Executors
  * Remote, video in front: ▲▼ / CH± zap, OK or ◀ = panel, long OK = favourite on/off, ▶ or ⏩ = guide, Menu = search
  * (voice: mic of the Fire TV keyboard), long Menu = re-download, digits = channel number, ⏯ = reload, Back = panel.
  * In the list: long OK = favourite on/off (kept whole, see [Favorites]), ▲ at the top = search then tabs, Menu = search field ⇄ list,
- * ⏪ ⏩ = page up / down, ⏯ = start / end, Back = reset the search, then close.
+ * ⏪ ⏩ = page up / down, ⏯ = start / end, Back = back to the video (search kept; ✕ resets it). Leaving the app: Home.
  */
 @OptIn(UnstableApi::class)
 class MainActivity : Activity() {
@@ -727,15 +727,10 @@ class MainActivity : Activity() {
         }
         // panel open (the search field takes its own Back in SearchField.onKeyPreIme)
         val inList = channelList.hasFocus()
-        val inSettings = tabs.hasFocus() || settings.hasFocus()
         when {
             code == KeyEvent.KEYCODE_BACK -> {
-                when {
-                    inSettings -> focusChannels()
-                    hits != null || search.text.isNotEmpty() -> { resetSearch(); focusChannels() }
-                    current != null -> hidePanel()
-                    else -> finish()
-                }
+                // always back to the channel (the search stays until ✕); to leave the app: Home
+                if (current != null) hidePanel()
                 return true
             }
             code == KeyEvent.KEYCODE_DPAD_DOWN && search.hasFocus() -> {
@@ -876,8 +871,8 @@ class MainActivity : Activity() {
             ui.post {
                 if (gen != searchGen || search.text.toString() != text || guide != guideMode) return@post
                 showResults(found)
-                status(if (found.isEmpty()) "Nessun risultato per “$text”  ·  Indietro o ✕ = tutto l'elenco"
-                else "${found.size} risultati per “$text”  ·  Indietro o ✕ = tutto l'elenco")
+                status(if (found.isEmpty()) "Nessun risultato per “$text”  ·  ✕ Azzera ricerca = tutto l'elenco"
+                else "${found.size} risultati per “$text”  ·  ✕ Azzera ricerca = tutto l'elenco")
                 if (focusResults) {
                     focusResults = false
                     focusChannels()
@@ -1296,7 +1291,7 @@ class MainActivity : Activity() {
      *  times, progress and description, then what comes next. */
     private fun showDetail(r: Row) {
         val ch = r.ch
-        logos.load(ch, detailLogo, dp(72))
+        logos.load(ch, detailLogo, dp(90))
         detailTitle.text = (if (favs.has(ch)) "★ " else "") + "${ch.number}  ${ch.name}"
         detailFolder.text = folderOf(ch)
         val now = System.currentTimeMillis()
@@ -1504,12 +1499,7 @@ class MainActivity : Activity() {
         titleRow.addView(header, LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = dp(8) })
         settings = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         listButton = button("Elenchi") { chooseLists() }
-        for (b in listOf(
-            listButton,
-            button("Aggiorna") { loadList(refresh = true); updateEpg(force = true) },
-            button("Azzera visti") { resetStats() },
-            button("Esci") { finish() },
-        )) settings.addView(b, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(6) })
+        settings.addView(listButton, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(6) })
         titleRow.addView(settings)
         chan.addView(titleRow)
         // the two views as tabs (the one on show is filled), and the lists on
@@ -1559,7 +1549,7 @@ class MainActivity : Activity() {
             onBack = {
                 hideKeyboard()
                 if (firstRow() < 0) resetSearch()
-                if (firstRow() >= 0) focusChannels() else if (current != null) hidePanel() else finish()
+                if (firstRow() >= 0) focusChannels() else if (current != null) hidePanel()
             }
         }
         // search field and, while a search is on, ✕ to clear it (back to the place before the search)
@@ -1610,19 +1600,19 @@ class MainActivity : Activity() {
         }
         val headRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         detailLogo = ImageView(this).apply { scaleType = ImageView.ScaleType.FIT_CENTER }
-        headRow.addView(detailLogo, LinearLayout.LayoutParams(dp(96), dp(72)).apply { rightMargin = dp(16) })
+        headRow.addView(detailLogo, LinearLayout.LayoutParams(dp(120), dp(90)).apply { rightMargin = dp(16) })
         val names = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        detailTitle = text(22f, bold = true).apply { isSingleLine = false; maxLines = 2 }
-        detailFolder = text(14f, Color.parseColor("#BBBBBB"))
+        detailTitle = text(28f, bold = true).apply { isSingleLine = false; maxLines = 2 }
+        detailFolder = text(18f, Color.parseColor("#BBBBBB"))
         names.addView(detailTitle)
         names.addView(detailFolder, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(2) })
         headRow.addView(names, LinearLayout.LayoutParams(0, -2, 1f))
         detailBox.addView(headRow)
-        detailProg = text(20f, bold = true).apply { isSingleLine = false; maxLines = 3 }
-        detailTime = text(15f, Color.parseColor("#9AD4FF"))
+        detailProg = text(26f, bold = true).apply { isSingleLine = false; maxLines = 2 }
+        detailTime = text(20f, Color.parseColor("#9AD4FF"))
         detailBar = bar(6)
-        detailDesc = text(15f, Color.parseColor("#E0E0E0")).apply { isSingleLine = false; maxLines = 12 }
-        detailNext = text(14f, Color.parseColor("#BBBBBB")).apply { isSingleLine = false; maxLines = 4 }
+        detailDesc = text(20f, Color.parseColor("#E0E0E0")).apply { isSingleLine = false; maxLines = 7 }
+        detailNext = text(18f, Color.parseColor("#BBBBBB")).apply { isSingleLine = false; maxLines = 2 }
         detailBox.addView(detailProg, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(16) })
         detailBox.addView(detailTime, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
         detailBox.addView(detailBar, LinearLayout.LayoutParams(-1, dp(6)).apply { topMargin = dp(6) })
