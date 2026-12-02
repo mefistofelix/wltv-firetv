@@ -52,15 +52,15 @@ import androidx.media3.ui.PlayerView
 import java.util.concurrent.Executors
 
 /**
- * Single activity: fullscreen player, info banner, and the panel: a settings column on the left of the screen
- * (lists, refresh, reset stats, exit) and, on the right, the Canali / Guida TV tabs, the search field with ✕ and ONE
- * list: favourites and most watched on top, then every channel under small folder dividers ("source › group"); each
+ * Single activity: fullscreen player, info banner, and the see-through panel: on the left the Canali / Guida TV tabs
+ * and the commands (lists, refresh, reset stats, exit), the search field with ✕ and ONE list; on the right the selected
+ * row in full (logo, programme, progress, description, next). The list: favourites and most watched on top, then every channel under small folder dividers ("source › group"); each
  * row also names its folder. The guide view lists programmes on air or coming next (OK plays the channel).
  * Search: OK on the keyboard only filters (focus on the first result); the filter stays until Back or ✕, which put the
  * whole list back on the row the user was on before searching. Channels and guide keep their own search and place.
  * Remote, video in front: ▲▼ / CH± zap, OK or ◀ = panel, long OK = favourite on/off, ▶ or ⏩ = guide, Menu = search
- * (voice: mic of the Fire TV keyboard), long Menu = re-download, digits = channel number, ⏯ = reload.
- * In the list: long OK = favourite on/off (kept whole, see [Favorites]), ◀ = settings, Menu = search field ⇄ list,
+ * (voice: mic of the Fire TV keyboard), long Menu = re-download, digits = channel number, ⏯ = reload, Back = panel.
+ * In the list: long OK = favourite on/off (kept whole, see [Favorites]), ▲ at the top = search then tabs, Menu = search field ⇄ list,
  * ⏪ ⏩ = page up / down, ⏯ = start / end, Back = reset the search, then close.
  */
 @OptIn(UnstableApi::class)
@@ -97,6 +97,15 @@ class MainActivity : Activity() {
     private lateinit var tabGuide: Button
     private lateinit var resetButton: Button
     private lateinit var settings: LinearLayout
+    private lateinit var detailBox: LinearLayout
+    private lateinit var detailLogo: ImageView
+    private lateinit var detailTitle: TextView
+    private lateinit var detailFolder: TextView
+    private lateinit var detailProg: TextView
+    private lateinit var detailTime: TextView
+    private lateinit var detailBar: ProgressBar
+    private lateinit var detailDesc: TextView
+    private lateinit var detailNext: TextView
     /** Settings button focused last: ◀ from the list goes back to it. */
     private var lastSetting: View? = null
     /** Index in [items] of the row the user is on, and its height on screen. */
@@ -302,6 +311,7 @@ class MainActivity : Activity() {
     private val minute = object : Runnable {
         override fun run() {
             if (panel.visibility == View.VISIBLE) rowAdapter.notifyDataSetChanged()
+            if (panel.visibility == View.VISIBLE) (items.getOrNull(chanPos) as? Row)?.let { showDetail(it) }
             if (bannerBox.visibility == View.VISIBLE) info(current, keepOpen = false, restart = false)
             updateEpg()
             ui.postDelayed(this, 60_000)
@@ -507,6 +517,7 @@ class MainActivity : Activity() {
         chanTop = top
         sel = posOf(items[i] as Row)
         channelList.setSelectionFromTop(i, top)
+        showDetail(items[i] as Row)
     }
 
     /**
@@ -555,7 +566,7 @@ class MainActivity : Activity() {
                 })
             }
             b.setTypeface(null, if (on) Typeface.BOLD else Typeface.NORMAL)
-            b.text = (if (on) "● " else "") + if (b === tabChannels) "Canali" else "Guida TV (programmi)"
+            b.text = (if (on) "● " else "") + if (b === tabChannels) "Canali" else "Guida TV"
         }
     }
 
@@ -710,22 +721,13 @@ class MainActivity : Activity() {
                 KeyEvent.KEYCODE_MEDIA_REWIND -> { openSearch(); return true }
                 KeyEvent.KEYCODE_INFO -> { info(current); return true }
                 KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> { current?.let { play(it) }; return true }
-                KeyEvent.KEYCODE_BACK -> {
-                    if (bannerBox.visibility == View.VISIBLE) {
-                        bannerBox.visibility = View.GONE; return true
-                    }
-                    val now = System.currentTimeMillis()
-                    if (now - backAt < 2500) finish() else {
-                        backAt = now; message("Premi ancora Indietro per uscire")
-                    }
-                    return true
-                }
+                KeyEvent.KEYCODE_BACK -> { showPanel(); return true }
             }
             return super.dispatchKeyEvent(event)
         }
         // panel open (the search field takes its own Back in SearchField.onKeyPreIme)
         val inList = channelList.hasFocus()
-        val inSettings = settings.hasFocus()
+        val inSettings = tabs.hasFocus()
         when {
             code == KeyEvent.KEYCODE_BACK -> {
                 when {
@@ -740,9 +742,6 @@ class MainActivity : Activity() {
                 // the text field keeps ▼ for its cursor: back to the row the user was on
                 hideKeyboard(); focusChannels(); return true
             }
-            code == KeyEvent.KEYCODE_DPAD_LEFT && inList -> { focusSettings(); return true }
-            code == KeyEvent.KEYCODE_DPAD_RIGHT && inSettings -> { focusChannels(); return true }
-            code == KeyEvent.KEYCODE_DPAD_LEFT && inSettings -> return true
             code == KeyEvent.KEYCODE_MEDIA_REWIND && inList -> { page(-1); return true }
             code == KeyEvent.KEYCODE_MEDIA_FAST_FORWARD && inList -> { page(1); return true }
             code == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE && inList -> { startOrEnd(); return true }
@@ -763,11 +762,6 @@ class MainActivity : Activity() {
         val top = channelList.getChildAt(keep - channelList.firstVisiblePosition)?.top ?: chanTop
         channelList.requestFocus()
         ui.post { channelList.setSelectionFromTop(keep, top) }
-    }
-
-    private fun focusSettings() {
-        val v = lastSetting ?: settings.getChildAt(1)
-        v?.requestFocus()
     }
 
     private fun lastRow() = items.indices.lastOrNull { items[it] is Row } ?: -1
@@ -1138,7 +1132,7 @@ class MainActivity : Activity() {
                     gravity = Gravity.CENTER_VERTICAL
                     setPadding(dp(12), dp(8), dp(12), dp(8))
                     addView(View(context), LinearLayout.LayoutParams(dp(24), dp(24)).apply { rightMargin = dp(14) })
-                    addView(text(17f), LinearLayout.LayoutParams(0, -2, 1f))
+                    addView(rowText(17f, Color.WHITE, Color.parseColor("#111111")), LinearLayout.LayoutParams(0, -2, 1f))
                 }
                 row.getChildAt(0).background = CheckDrawable(isOn(r), resources.displayMetrics.density)
                 (row.getChildAt(1) as TextView).apply {
@@ -1298,6 +1292,40 @@ class MainActivity : Activity() {
 
     // ------------------------------------------------------------------ banner
 
+    /** Right of the panel, the row in full: channel and its folder, the programme (on air, or the guide's) with
+     *  times, progress and description, then what comes next. */
+    private fun showDetail(r: Row) {
+        val ch = r.ch
+        logos.load(ch, detailLogo, dp(72))
+        detailTitle.text = (if (favs.has(ch)) "★ " else "") + "${ch.number}  ${ch.name}"
+        detailFolder.text = folderOf(ch)
+        val now = System.currentTimeMillis()
+        val p = if (r.guide) r.prog else epg.now(ch, now)
+        if (p != null) {
+            detailProg.text = p.title
+            val cat = p.category.takeIf { it.isNotBlank() }?.replaceFirstChar { it.uppercase() }
+            val time = "${Epg.hhmm(p.start)} – ${Epg.hhmm(p.stop)}"
+            detailTime.text = listOfNotNull(
+                time,
+                if (p.isOn(now)) "mancano ${(p.stop - now) / 60_000} min" else if (p.start > now) "tra ${(p.start - now) / 60_000} min" else null,
+                cat,
+            ).joinToString("   ·   ")
+            detailBar.progress = p.progress(now)
+            detailBar.visibility = if (p.isOn(now)) View.VISIBLE else View.GONE
+            detailDesc.text = p.desc.trim()
+            detailDesc.visibility = if (p.desc.isBlank()) View.GONE else View.VISIBLE
+            detailProg.visibility = View.VISIBLE; detailTime.visibility = View.VISIBLE
+        } else {
+            detailProg.text = "Nessuna informazione sul programma"
+            detailProg.visibility = View.VISIBLE
+            detailTime.visibility = View.GONE; detailBar.visibility = View.GONE; detailDesc.visibility = View.GONE
+        }
+        val n = epg.next(ch, p?.stop ?: now)
+        detailNext.text = n?.let { "Dopo, alle ${Epg.hhmm(it.start)}: ${it.title}" }.orEmpty()
+        detailNext.visibility = if (n == null) View.GONE else View.VISIBLE
+        detailBox.visibility = View.VISIBLE
+    }
+
     private fun dp(v: Int) = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v.toFloat(), resources.displayMetrics).toInt()
 
     private fun status(s: String) {
@@ -1383,13 +1411,13 @@ class MainActivity : Activity() {
     }
 
     /**
-     * Highlight of the focused row: lighter slate with a thick orange frame, so white text stays readable; a list
-     * without focus keeps a faint mark on its row.
+     * Highlight of the focused row: light fill with a thick orange frame, and the row texts turn dark (see [rowText]);
+     * a list without focus keeps a faint mark on its row.
      */
     private fun listView() = ListView(this).apply {
         selector = StateListDrawable().apply {
             addState(intArrayOf(android.R.attr.state_focused), GradientDrawable().apply {
-                setColor(Color.parseColor("#3D5370")); cornerRadius = dp(6).toFloat(); setStroke(dp(3), Color.parseColor("#FF8A00"))
+                setColor(Color.parseColor("#F2F2F2")); cornerRadius = dp(6).toFloat(); setStroke(dp(4), Color.parseColor("#FF8A00"))
             })
             addState(intArrayOf(), GradientDrawable().apply {
                 setColor(Color.parseColor("#26FFFFFF")); cornerRadius = dp(6).toFloat()
@@ -1407,6 +1435,11 @@ class MainActivity : Activity() {
         progressTintList = ColorStateList.valueOf(Color.parseColor("#2FA8FF"))
         progressBackgroundTintList = ColorStateList.valueOf(Color.parseColor("#55FFFFFF"))
         minimumHeight = dp(heightDp)
+    }
+
+    /** Text of a list row: [color], dark ([onLight]) on the light highlight of the row the list has selected. */
+    private fun rowText(sp: Float, color: Int, onLight: Int, bold: Boolean = false) = text(sp, color, bold).apply {
+        setTextColor(ColorStateList(arrayOf(intArrayOf(android.R.attr.state_selected), intArrayOf()), intArrayOf(onLight, color)))
     }
 
     private fun text(sp: Float, color: Int = Color.WHITE, bold: Boolean = false) = TextView(this).apply {
@@ -1455,51 +1488,40 @@ class MainActivity : Activity() {
         val bw = (resources.displayMetrics.widthPixels * 0.62).toInt()
         root.addView(bannerBox, FrameLayout.LayoutParams(bw, -2, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { bottomMargin = dp(32) })
 
-        // panel: settings column at the left edge, the channel list at the right edge, the video between them
+        // panel: the list box at the left edge (views and commands on top, search, list), the details of the selected
+        // row at the right edge; both see-through, so the video shows behind them
         panel = FrameLayout(this)
-        val box = { GradientDrawable().apply { setColor(Color.parseColor("#E60B0F14")); cornerRadius = dp(10).toFloat() } }
+        val box = { GradientDrawable().apply { setColor(Color.parseColor("#A60B0F14")); cornerRadius = dp(10).toFloat() } }
 
-        settings = LinearLayout(this).apply {
+        val chan = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             background = box()
-            setPadding(dp(16), dp(20), dp(16), dp(16))
+            setPadding(dp(18), dp(12), dp(18), dp(12))
         }
-        header = text(20f, bold = true)
-        settings.addView(header, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(14) })
+        // name and version, and the lists on
+        val titleRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        header = text(14f, bold = true)
+        titleRow.addView(header, LinearLayout.LayoutParams(-2, -2).apply { rightMargin = dp(12) })
+        listTitle = text(13f, Color.parseColor("#BBBBBB")).apply { gravity = Gravity.END }
+        titleRow.addView(listTitle, LinearLayout.LayoutParams(0, -2, 1f))
+        chan.addView(titleRow)
+        // the two views as tabs (the one on show is filled), then the commands
+        tabs = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        tabChannels = button("Canali") { setMode(false); focusChannels() }
+        tabGuide = button("Guida TV") { setMode(true); focusChannels() }
+        tabs.addView(tabChannels, LinearLayout.LayoutParams(-2, -2).apply { rightMargin = dp(6) })
+        tabs.addView(tabGuide, LinearLayout.LayoutParams(-2, -2).apply { rightMargin = dp(6) })
+        tabs.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
+        settings = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         listButton = button("Elenchi") { chooseLists() }
-        val item = { LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) } }
         for (b in listOf(
             listButton,
             button("Aggiorna") { loadList(refresh = true); updateEpg(force = true) },
             button("Azzera visti") { resetStats() },
             button("Esci") { finish() },
-        )) {
-            val own = b.onFocusChangeListener
-            b.setOnFocusChangeListener { v, f -> own?.onFocusChange(v, f); if (f) lastSetting = v }
-            settings.addView(b, item())
-        }
-        settings.addView(text(12f, Color.parseColor("#888888")).apply {
-            isSingleLine = false; maxLines = 12
-            text = "▶ o Indietro: torna all'elenco\n\nNell'elenco:\nOK tenuto: ★ preferito sì/no\n☰ ricerca ⇄ elenco\n⏪ ⏩ pagina su / giù\n⏯ inizio / fine elenco\n◀ queste impostazioni\nIndietro: annulla la ricerca"
-        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
-        panel.addView(settings, FrameLayout.LayoutParams(dp(210), -1, Gravity.START).apply {
-            setMargins(dp(16), dp(16), 0, dp(16))
-        })
-
-        val chan = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            background = box()
-            setPadding(dp(20), dp(18), dp(20), dp(12))
-        }
-        // top row: the two views as tabs (the one on show is filled), then the lists on
-        tabs = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        tabChannels = button("Canali") { setMode(false); focusChannels() }
-        tabGuide = button("Guida TV (programmi)") { setMode(true); focusChannels() }
-        tabs.addView(tabChannels, LinearLayout.LayoutParams(-2, -2).apply { rightMargin = dp(8) })
-        tabs.addView(tabGuide, LinearLayout.LayoutParams(-2, -2).apply { rightMargin = dp(14) })
-        listTitle = text(13f, Color.parseColor("#AAAAAA")).apply { gravity = Gravity.END }
-        tabs.addView(listTitle, LinearLayout.LayoutParams(0, -2, 1f))
-        chan.addView(tabs)
+        )) settings.addView(b, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(6) })
+        tabs.addView(settings)
+        chan.addView(tabs, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
         updateTabs()
         search = SearchField(this).apply {
             hint = "Cerca canale, programma o cartella  (☰ dal telecomando)"
@@ -1559,6 +1581,7 @@ class MainActivity : Activity() {
                     val r = items.getOrNull(pos) as? Row ?: return
                     chanPos = pos; chanTop = v?.top ?: 0
                     sel = posOf(r)
+                    showDetail(r)
                 }
                 override fun onNothingSelected(p: AdapterView<*>?) {}
             }
@@ -1577,8 +1600,37 @@ class MainActivity : Activity() {
             }
         }
         chan.addView(channelList, LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = dp(8) })
-        val cw = (resources.displayMetrics.widthPixels * 0.58).toInt()
-        panel.addView(chan, FrameLayout.LayoutParams(cw, -1, Gravity.END).apply { setMargins(0, dp(16), dp(16), dp(16)) })
+        val cw = (resources.displayMetrics.widthPixels * 0.54).toInt()
+        panel.addView(chan, FrameLayout.LayoutParams(cw, -1, Gravity.START).apply { setMargins(dp(16), dp(16), 0, dp(16)) })
+
+        // details of the selected row: logo, channel, programme with times, progress and description, what comes next
+        detailBox = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = box()
+            setPadding(dp(20), dp(18), dp(20), dp(18))
+        }
+        val headRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        detailLogo = ImageView(this).apply { scaleType = ImageView.ScaleType.FIT_CENTER }
+        headRow.addView(detailLogo, LinearLayout.LayoutParams(dp(96), dp(72)).apply { rightMargin = dp(16) })
+        val names = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        detailTitle = text(22f, bold = true).apply { isSingleLine = false; maxLines = 2 }
+        detailFolder = text(14f, Color.parseColor("#BBBBBB"))
+        names.addView(detailTitle)
+        names.addView(detailFolder, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(2) })
+        headRow.addView(names, LinearLayout.LayoutParams(0, -2, 1f))
+        detailBox.addView(headRow)
+        detailProg = text(20f, bold = true).apply { isSingleLine = false; maxLines = 3 }
+        detailTime = text(15f, Color.parseColor("#9AD4FF"))
+        detailBar = bar(6)
+        detailDesc = text(15f, Color.parseColor("#E0E0E0")).apply { isSingleLine = false; maxLines = 12 }
+        detailNext = text(14f, Color.parseColor("#BBBBBB")).apply { isSingleLine = false; maxLines = 4 }
+        detailBox.addView(detailProg, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(16) })
+        detailBox.addView(detailTime, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
+        detailBox.addView(detailBar, LinearLayout.LayoutParams(-1, dp(6)).apply { topMargin = dp(6) })
+        detailBox.addView(detailDesc, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
+        detailBox.addView(detailNext, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
+        val dw = (resources.displayMetrics.widthPixels * 0.40).toInt()
+        panel.addView(detailBox, FrameLayout.LayoutParams(dw, -2, Gravity.END or Gravity.TOP).apply { setMargins(0, dp(16), dp(16), dp(16)) })
 
         root.addView(panel, FrameLayout.LayoutParams(-1, -1))
         // hidden until needed: a visible panel at start would give the search field the initial focus (and the keyboard)
@@ -1624,11 +1676,11 @@ class MainActivity : Activity() {
                     LinearLayout.LayoutParams(dp(52), dp(39)).apply { rightMargin = dp(12) })
                 val col = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
                 val line = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-                line.addView(text(18f), LinearLayout.LayoutParams(0, -2, 1f))
-                line.addView(text(12f, Color.parseColor("#9A9A9A")).apply { maxWidth = dp(240) },
+                line.addView(rowText(18f, Color.WHITE, Color.parseColor("#111111"), bold = true), LinearLayout.LayoutParams(0, -2, 1f))
+                line.addView(rowText(12f, Color.parseColor("#B0B0B0"), Color.parseColor("#444444")).apply { maxWidth = dp(240) },
                     LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(10) })
                 col.addView(line)
-                col.addView(text(14f, Color.parseColor("#C8C8C8")))
+                col.addView(rowText(14f, Color.parseColor("#D8D8D8"), Color.parseColor("#222222")))
                 col.addView(bar(3), LinearLayout.LayoutParams(-1, dp(3)).apply { topMargin = dp(3) })
                 addView(col, LinearLayout.LayoutParams(0, -2, 1f))
             }
@@ -1706,7 +1758,7 @@ class CheckDrawable(private val on: Boolean, private val density: Float) : andro
         } else {
             paint.style = android.graphics.Paint.Style.STROKE
             paint.strokeWidth = w
-            paint.color = Color.parseColor("#CCFFFFFF")
+            paint.color = Color.parseColor("#9A9A9A")
             canvas.drawRoundRect(r, 3 * density, 3 * density, paint)
         }
     }

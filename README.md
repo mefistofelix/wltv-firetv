@@ -18,17 +18,19 @@ Samsung TV Plus, regionali…), riscritta in Kotlin. Il player è ExoPlayer (HLS
 | ⏯ | ricarica il canale | nell'elenco: **inizio / fine** dell'elenco |
 | ≡ Menu | **ricerca**: pannello aperto e tastiera nel campo Cerca | dall'elenco al campo di ricerca e, ripremuto, di nuovo nell'elenco |
 | ≡ Menu tenuto premuto | **riscarica gli elenchi** | idem |
-| ◀ / ▶ | | dall'elenco ◀ va alle **impostazioni** (colonna a sinistra), ▶ torna sul canale lasciato |
-| ▲ in cima all'elenco | | campo di ricerca, poi i due pulsanti **Canali / Guida TV**; ▼ torna nell'elenco |
+| ▲ in cima all'elenco | | campo di ricerca, poi la riga in alto con **Canali / Guida TV** e i comandi **Elenchi, Aggiorna, Azzera visti, Esci**; ▼ torna nell'elenco |
 | 0–9 | numero del canale (LCN) | idem |
-| Indietro | chiude il riquadro; due volte per uscire | tastiera aperta: la chiude e torna nell'elenco (ricerca tenuta); con una ricerca attiva: la **annulla** e torna dov'eri prima di cercare; altrimenti chiude il pannello |
+| Indietro | apre il **pannello** | tastiera aperta: la chiude e torna nell'elenco (ricerca tenuta); con una ricerca attiva: la **annulla** e torna dov'eri prima di cercare; altrimenti chiude il pannello (per uscire: **Esci**) |
 
-- **Pannello**: a sinistra dello schermo la colonna **impostazioni** (Elenchi, Aggiorna, Azzera visti, Esci); a
-  destra in alto i due pulsanti **Canali** e **Guida TV (programmi)** (quello attivo è pieno e col pallino), il
-  campo di ricerca con **✕ Azzera ricerca** e sotto l'**elenco**; in mezzo resta visibile il video.
-  L'elenco è **unico**: in cima *★ Preferiti* e *◆ Più guardati*, poi tutti i canali con dei piccoli **divisori di
-  cartella** («elenco › gruppo» e numero di canali); ogni canale riporta anche la sua cartella a destra del nome, così
-  si sa dove si è anche a metà cartella. Preferiti e più guardati compaiono di nuovo più sotto, al loro posto.
+- **Pannello**, semitrasparente così il video resta visibile dietro: a **sinistra** in alto i pulsanti **Canali** e
+  **Guida TV** (quello attivo è pieno e col pallino) e i comandi **Elenchi, Aggiorna, Azzera visti, Esci**, sotto il
+  campo di ricerca con **✕ Azzera ricerca** e l'**elenco** (la riga selezionata è chiara con il testo scuro). A
+  **destra** la **scheda** della riga selezionata: logo, numero e nome del canale, cartella, programma in onda con
+  orario, minuti mancanti, barra di avanzamento e **descrizione**, e il programma successivo.
+  L'elenco è **unico**: in cima *★ Preferiti* e *◆ Più guardati*, poi tutti i canali. Gli elenchi numerati (DTT)
+  sono in **ordine di numero del canale** come su un televisore (1…9, 20…, i 900 in fondo), il gruppo è scritto
+  sulla riga; gli altri hanno dei piccoli **divisori di cartella** («elenco › gruppo» e numero di canali) e ogni
+  canale riporta anche la sua cartella a destra del nome. Preferiti e più guardati compaiono di nuovo più sotto, al loro posto.
 - **Ricerca**: cerca nel nome, nel numero, nel **programma in onda** e nella **cartella** (elenco, gruppo, categoria).
   OK (o «Vai») sulla tastiera **non avvia nulla**: chiude la tastiera e porta sul primo risultato. La ricerca
   **resta attiva**: guardi un canale, riapri il pannello e trovi ancora l'elenco filtrato, sul canale dove eri, finché
