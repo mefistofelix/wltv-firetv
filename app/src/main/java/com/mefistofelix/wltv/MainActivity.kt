@@ -1584,6 +1584,8 @@ class MainActivity : Activity() {
             setPadding(dp(12), dp(8), dp(12), dp(8))
             setOnFocusChangeListener { v, f ->
                 (v.background as GradientDrawable).setStroke(if (f) dp(3) else 0, Color.parseColor("#FF8A00"))
+                // cursor at the end: ▶ then goes straight on to ✕
+                if (f) setSelection(text.length)
             }
             setOnClickListener {
                 (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager).showSoftInput(this, 0)
