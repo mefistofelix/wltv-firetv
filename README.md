@@ -16,7 +16,7 @@ Samsung TV Plus, regionali…), riscritta in Kotlin. Il player è ExoPlayer (HLS
 | OK tenuto premuto | ★ preferito sì / no per il canale in onda | ★ preferito sì / no per il canale selezionato |
 | ▶, ⏩ | apre la **Guida TV** (programmi in onda) | nell'elenco ⏪ ⏩ = **pagina su / giù** |
 | ⏯ | ricarica il canale | nell'elenco: **inizio / fine** dell'elenco |
-| ≡ Menu | **ricerca**: pannello aperto e tastiera nel campo Cerca | dall'elenco al campo di ricerca e, ripremuto, di nuovo nell'elenco |
+| ≡ Menu | **ricerca**: pannello aperto e tastiera nel campo Cerca | dall'elenco al campo di ricerca; da ricerca, Canali/Guida TV o Elenchi torna nell'elenco sulla tua riga |
 | ≡ Menu tenuto premuto | **riscarica gli elenchi** | idem |
 | ▲ in cima all'elenco | | campo di ricerca, poi la riga in alto con **Canali / Guida TV** e **Elenchi**; ▼ torna nell'elenco |
 | 0–9 | numero del canale (LCN) | idem |

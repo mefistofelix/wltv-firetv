@@ -725,7 +725,8 @@ class MainActivity : Activity() {
                 }
             } else if (event.action == KeyEvent.ACTION_UP) {
                 if (!menuLongHandled) {
-                    if (panelOpen && search.hasFocus()) {
+                    // from the top (search, tabs, Elenchi) down to the user's row; from the list (or the video) to the search
+                    if (panelOpen && !channelList.hasFocus()) {
                         hideKeyboard(); focusChannels()
                     } else openSearch()
                 }
