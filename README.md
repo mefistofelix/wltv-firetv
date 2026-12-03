@@ -27,10 +27,10 @@ Samsung TV Plus, regionali…), riscritta in Kotlin. Il player è ExoPlayer (HLS
   campo di ricerca con **✕ Azzera ricerca** e l'**elenco** (la riga selezionata è chiara con il testo scuro). A
   **destra** la **scheda** della riga selezionata: logo, numero e nome del canale, cartella, programma in onda con
   orario, minuti mancanti, barra di avanzamento e **descrizione**, e il programma successivo.
-  L'elenco è **unico**: in cima *★ Preferiti* e *◆ Più guardati*, poi tutti i canali. Gli elenchi numerati (DTT)
+  L'elenco è **unico**: in cima *★ Preferiti*, poi tutti i canali. Gli elenchi numerati (DTT)
   sono in **ordine di numero del canale** come su un televisore (1…9, 20…, i 900 in fondo), il gruppo è scritto
   sulla riga; gli altri hanno dei piccoli **divisori di cartella** («elenco › gruppo» e numero di canali) e ogni
-  canale riporta anche la sua cartella a destra del nome. Preferiti e più guardati compaiono di nuovo più sotto, al loro posto.
+  canale riporta anche la sua cartella a destra del nome. I preferiti compaiono di nuovo più sotto, al loro posto.
 - **Ricerca**: cerca nel nome, nel numero, nel **programma in onda** e nella **cartella** (elenco, gruppo, categoria).
   OK (o «Vai») sulla tastiera **non avvia nulla**: chiude la tastiera e porta sul primo risultato. La ricerca
   **resta attiva**: guardi un canale, riapri il pannello e trovi ancora l'elenco filtrato, sul canale dove eri, finché
@@ -57,8 +57,9 @@ Samsung TV Plus, regionali…), riscritta in Kotlin. Il player è ExoPlayer (HLS
   guardando) lo mette o lo toglie dai preferiti; sui canali preferiti compare ★. Il blocco *★ Preferiti* sta in cima
   all'elenco. I preferiti sono salvati per intero, quindi **restano anche se spegni l'elenco** da cui vengono e
   partecipano alla ricerca.
-- **Più guardati**: l'app conta il tempo di visione di ogni canale; il blocco *◆ Più guardati* in cima mostra i
-  canali visti per almeno un minuto, in ordine di tempo, con il totale. Si azzerano solo cancellando i dati dell'app.
+- **Posizione sempre tenuta**: l'elenco ricorda la riga selezionata e lo scorrimento in ogni passaggio: video ⇄
+  pannello (se hai cambiato canale col video, riapre sul canale in onda), ricerca e azzeramento (torni dov'eri prima
+  di cercare), Canali ⇄ Guida TV, Elenchi e ritorno, e anche alla riapertura dell'app (con la ricerca che era attiva).
 - **Ricerca vocale**: premi ≡ (o *Cerca*), poi il tasto microfono della tastiera Fire TV e di' il nome
   del canale («Rai tre», «canale cinque», «la sette», «venti») oppure di un **programma in onda** («Un posto al
   sole»): trova il canale che lo sta trasmettendo. I risultati compaiono mentre parli; «Vai» sulla

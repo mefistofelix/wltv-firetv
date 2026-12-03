@@ -31,7 +31,7 @@ N = run number = versionCode). No local JDK/SDK on the dev PC.
 - `M3u.kt` — EXTINF parser; iptv-org `http-user-agent`/`http-referrer` and `#EXTVLCOPT` become a Kodi `url|Header=v`
   suffix. `Channel.key` = URL (stats key), `Channel.source` = list label (groups per source).
 - `Favorites.kt` — favourite channels stored whole (prefs JSON), so they stay when their list is off; long OK toggles.
-- `Stats.kt` — seconds watched per channel (prefs JSON), "Più guardati".
+- `Stats.kt` — seconds watched per channel (prefs JSON) (kept, no longer shown).
 - `Logos.kt` — channel logos: list `tvg-logo`, else the guide icons from `Epg` (map saved in `files/epg_icons.json` for
   the next start) by tvg-id, name, or longest tvg-id prefix
   (TGR -> rai3); the next source is tried when one fails; else an initials tile. Images cached in `files/logos`.

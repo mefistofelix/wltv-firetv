@@ -34,6 +34,7 @@ import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ListView
+import org.json.JSONObject
 import android.widget.ProgressBar
 import android.widget.TextView
 import androidx.annotation.OptIn
@@ -168,6 +169,7 @@ class MainActivity : Activity() {
         logos = Logos(this)
         epg = Epg(this)
         buildUi()
+        loadState()
         logos.init { rowAdapter.notifyDataSetChanged() }
         player = ExoPlayer.Builder(this).build()
         playerView.player = player
@@ -188,6 +190,7 @@ class MainActivity : Activity() {
     override fun onStop() {
         super.onStop()
         stats.save()
+        saveState()
         player.pause()
     }
 
@@ -373,6 +376,37 @@ class MainActivity : Activity() {
         }
     }
 
+    /**
+     * The Canali view's place survives a restart: search text, row and height, and the place before the search.
+     * (The guide is rebuilt from the clock, so it starts fresh.)
+     */
+    private fun saveState() {
+        if (items.isEmpty() && hits == null && sel == null) return
+        val cur = !guideMode
+        val st = modeStates[0]
+        fun pos(p: Pos?) = p?.let { JSONObject().put("ch", it.ch).put("block", it.block) }
+        val o = JSONObject()
+            .put("query", if (cur) search.text.toString() else st.query)
+            .put("sel", pos(if (cur) sel else st.sel))
+            .put("top", if (cur) liveTop() else st.top)
+            .put("anchor", pos(if (cur) anchor else st.anchor))
+            .put("anchorTop", if (cur) anchorTop else st.anchorTop)
+        prefs.edit().putString("place", o.toString()).apply()
+    }
+
+    private var pendingQuery: String? = null
+
+    private fun loadState() {
+        val o = prefs.getString("place", null)?.let { runCatching { JSONObject(it) }.getOrNull() } ?: return
+        fun pos(j: JSONObject?) = j?.let { Pos(it.optString("ch"), it.optInt("block")) }
+        sel = pos(o.optJSONObject("sel"))
+        chanTop = o.optInt("top")
+        anchor = pos(o.optJSONObject("anchor"))
+        anchorTop = o.optInt("anchorTop")
+        pendingQuery = o.optString("query").takeIf { it.isNotBlank() }
+        if (pendingQuery == null) anchor = null
+    }
+
     private fun setChannels(list: List<Channel>, titles: List<String>) {
         channels = list
         favs.refresh(list)
@@ -389,6 +423,18 @@ class MainActivity : Activity() {
         listButton.text = "Elenchi (${titles.size})"
         current = current?.let { c -> channels.firstOrNull { it.key == c.key } ?: c }
         rebuild()
+        // a search saved at the last exit, or one on while the lists changed: run it again on the new channels, same row
+        val q = pendingQuery
+        pendingQuery = null
+        if (q != null && !guideMode) {
+            restoring = true; search.setText(q); restoring = false
+            resetButton.visibility = View.VISIBLE
+        }
+        if (search.text.isNotBlank()) {
+            restoreSel = sel
+            ui.removeCallbacks(searchRun)
+            searchRun.run()
+        }
     }
 
     private var byKey: Map<String, Channel> = emptyMap()
@@ -430,7 +476,7 @@ class MainActivity : Activity() {
     private fun posOf(r: Row) = Pos(r.ch.key, r.block, r.prog?.start)
 
     /**
-     * The list. Channels: most watched (copies), then every channel under its folder divider, in list order.
+     * The list. Channels: favourites (copies), then every channel under its folder divider, in list order.
      * Guide: programmes on air (by title), then the ones starting within 4 hours (by time).
      * A search replaces it with the matches, best first, under one divider.
      */
@@ -448,11 +494,6 @@ class MainActivity : Activity() {
             if (fav.isNotEmpty()) {
                 out += Header(FAVS, fav.size)
                 fav.forEach { out += Row(it, null, block = FAV_BLOCK) }
-            }
-            val top = stats.top(channels)
-            if (top.isNotEmpty()) {
-                out += Header(TOP, top.size)
-                top.forEach { out += Row(it, null, block = TOP_BLOCK) }
             }
             val byFolder = LinkedHashMap<String, MutableList<Channel>>()
             // a numbered list (DTT) stays in number order under one divider; its group shows on each row
@@ -504,8 +545,11 @@ class MainActivity : Activity() {
 
     private fun firstRow(from: Int = 0) = (from until items.size).firstOrNull { items[it] is Row } ?: -1
 
+    /** Height on screen of the row the user is on (as drawn now; the saved one when it is not drawn). */
+    private fun liveTop(): Int = channelList.getChildAt(chanPos - channelList.firstVisiblePosition)?.top ?: chanTop
+
     /** Rebuilds the list and selects [target] (default: where the user is; else the channel playing) at height [top]. */
-    private fun rebuild(target: Pos? = sel, top: Int = chanTop, toCurrent: Boolean = true) {
+    private fun rebuild(target: Pos? = sel, top: Int = liveTop(), toCurrent: Boolean = true) {
         items = buildItems()
         chanPages.clear()
         rowAdapter.notifyDataSetChanged()
@@ -527,7 +571,7 @@ class MainActivity : Activity() {
     private fun setMode(guide: Boolean) {
         if (guideMode == guide) return
         modeStates[if (guideMode) 1 else 0].apply {
-            query = search.text.toString(); sel = this@MainActivity.sel; top = chanTop
+            query = search.text.toString(); sel = this@MainActivity.sel; top = liveTop()
             anchor = this@MainActivity.anchor; anchorTop = this@MainActivity.anchorTop
         }
         guideMode = guide
@@ -812,7 +856,8 @@ class MainActivity : Activity() {
             bannerBox.visibility = View.GONE
             val c = current
             val target = if (c != null && sel?.ch != c.key) Pos(c.key, block = sel?.block ?: 0) else sel
-            rebuild(target, if (target == sel) chanTop else dp(60))
+            val drawn = indexOf(target).let { channelList.getChildAt(it - channelList.firstVisiblePosition)?.top }
+            rebuild(target, if (target == sel) chanTop else drawn ?: dp(60))
         }
         // after the layout pass: a list that has just been filled does not keep a focus requested now
         if (!search.hasFocus() && !settings.hasFocus() && !tabs.hasFocus()) {
@@ -823,6 +868,8 @@ class MainActivity : Activity() {
 
     private fun hidePanel() {
         hideKeyboard()
+        chanTop = liveTop()
+        saveState()
         panel.visibility = View.GONE
     }
 
@@ -887,7 +934,7 @@ class MainActivity : Activity() {
      */
     private fun showResults(found: Map<String, Int>) {
         if (hits == null && anchor == null) {
-            anchor = sel; anchorTop = chanTop
+            anchor = sel; anchorTop = liveTop()
         }
         hits = found
         val back = restoreSel
@@ -1409,7 +1456,7 @@ class MainActivity : Activity() {
      * Highlight of the focused row: light fill with a thick orange frame, and the row texts turn dark (see [rowText]);
      * a list without focus keeps a faint mark on its row.
      */
-    private fun listView() = ListView(this).apply {
+    private fun listView() = StickyList(this).apply {
         selector = StateListDrawable().apply {
             addState(intArrayOf(android.R.attr.state_focused), GradientDrawable().apply {
                 setColor(Color.parseColor("#F2F2F2")); cornerRadius = dp(6).toFloat(); setStroke(dp(4), Color.parseColor("#FF8A00"))
@@ -1769,5 +1816,15 @@ class SearchField(context: Context) : EditText(context) {
             return true
         }
         return super.onKeyPreIme(keyCode, event)
+    }
+}
+
+/**
+ * A ListView that keeps its selected row when it takes the focus. The stock one moves the selection to the row nearest
+ * to the view the focus comes from (the search field, a button, a dialog closing), which loses the user's place.
+ */
+class StickyList(context: Context) : ListView(context) {
+    override fun onFocusChanged(gainFocus: Boolean, direction: Int, previouslyFocusedRect: android.graphics.Rect?) {
+        super.onFocusChanged(gainFocus, direction, null)
     }
 }
