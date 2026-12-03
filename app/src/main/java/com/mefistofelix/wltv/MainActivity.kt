@@ -369,7 +369,7 @@ class MainActivity : Activity() {
                 if (current == null) {
                     val last = prefs.getString("last", null)
                     val ch = pool().firstOrNull { it.key == last }
-                    if (ch != null) play(ch) else showPanel()
+                    if (ch != null) { play(ch); hiddenOn = ch.key } else showPanel()
                 }
                 then?.invoke()
             }
@@ -854,8 +854,10 @@ class MainActivity : Activity() {
         if (panel.visibility != View.VISIBLE) {
             panel.visibility = View.VISIBLE
             bannerBox.visibility = View.GONE
+            // zapped with the video in front (the channel is not the one playing when the panel closed): open on it
             val c = current
-            val target = if (c != null && sel?.ch != c.key) Pos(c.key, block = sel?.block ?: 0) else sel
+            val zapped = c != null && (sel == null || (hiddenOn != null && c.key != hiddenOn))
+            val target = if (zapped) Pos(c!!.key, block = sel?.block ?: 0) else sel
             val drawn = indexOf(target).let { channelList.getChildAt(it - channelList.firstVisiblePosition)?.top }
             rebuild(target, if (target == sel) chanTop else drawn ?: dp(60))
         }
@@ -866,8 +868,12 @@ class MainActivity : Activity() {
         }
     }
 
+    /** Channel playing when the panel was closed: [showPanel] reopens on the user's row unless they zapped since. */
+    private var hiddenOn: String? = null
+
     private fun hidePanel() {
         hideKeyboard()
+        hiddenOn = current?.key
         chanTop = liveTop()
         saveState()
         panel.visibility = View.GONE
