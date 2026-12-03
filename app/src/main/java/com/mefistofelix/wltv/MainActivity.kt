@@ -778,6 +778,10 @@ class MainActivity : Activity() {
                 if (current != null) hidePanel()
                 return true
             }
+            code == KeyEvent.KEYCODE_DPAD_UP && inList && chanPos <= firstRow() -> {
+                // the divider above the first row is not selectable: ▲ on the first row goes up to the search field
+                search.requestFocus(); return true
+            }
             code == KeyEvent.KEYCODE_DPAD_DOWN && search.hasFocus() -> {
                 // the text field keeps ▼ for its cursor: back to the row the user was on
                 hideKeyboard(); focusChannels(); return true
