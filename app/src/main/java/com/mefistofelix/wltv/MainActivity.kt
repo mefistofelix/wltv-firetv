@@ -1013,9 +1013,9 @@ class MainActivity : Activity() {
 
     /**
      * Every list in ONE screen: the active ones on top, then the sections (Liste WLTV, TV dal mondo, Webcam, Radio)
-     * each with a "Tutti" row, and the custom URL. OK ticks a row and saves at once (no confirm button). ☰ or ▲ from
-     * the top = search (dictation too); Back with a search clears it and goes back to the row the user was on, Back
-     * again closes and reloads the channels if anything changed.
+     * each with a "Tutti" row, a global "Tutti" on top (every section), and the custom URL. OK ticks a row and saves at
+     * once (no confirm button). ☰ or ▲ from the top = search (dictation too), ✕ clears it. Back always closes, keeping
+     * the ticks as they are (never an undo), and reloads the channels if anything changed.
      */
     private inner class ListsManager(private val cat: Map<String, List<Lists.Source>>) {
         private val before = Lists.selected(this@MainActivity)
@@ -1043,6 +1043,7 @@ class MainActivity : Activity() {
 
         private fun build() {
             val out = ArrayList<Any>()
+            if (sources.count { visible(it) } > 1) out += ALL_LISTS
             if (query.isEmpty()) {
                 val on = chosen.filter { it != Lists.CUSTOM }.mapNotNull { byId[it] }
                 if (on.isNotEmpty()) {
@@ -1091,7 +1092,7 @@ class MainActivity : Activity() {
                     return
                 }
                 r is String && r.startsWith(ALL_PREFIX) -> {
-                    val mine = cat[r.removePrefix(ALL_PREFIX)].orEmpty().filter { visible(it) }
+                    val mine = allOf(r)
                     if (mine.all { it.id in chosen }) mine.forEach { chosen -= it.id } else mine.forEach { chosen += it.id }
                 }
                 r == CUSTOM_ROW -> {
@@ -1108,14 +1109,19 @@ class MainActivity : Activity() {
         private fun isOn(r: Any): Boolean = when {
             r is Lists.Source -> r.id in chosen
             r is String && r.startsWith(ACTIVE_PREFIX) -> true
-            r is String && r.startsWith(ALL_PREFIX) -> cat[r.removePrefix(ALL_PREFIX)].orEmpty().filter { visible(it) }.all { it.id in chosen }
+            r is String && r.startsWith(ALL_PREFIX) -> allOf(r).all { it.id in chosen }
             r == CUSTOM_ROW -> Lists.CUSTOM in chosen
             else -> false
         }
 
+        /** Lists a "Tutti" row acts on: the found ones of its section, or of every section for the global row. */
+        private fun allOf(r: String): List<Lists.Source> =
+            (if (r == ALL_LISTS) sources else cat[r.removePrefix(ALL_PREFIX)].orEmpty()).filter { visible(it) }
+
         private fun label(r: Any): String = when {
             r is Lists.Source -> r.title
             r is String && r.startsWith(ACTIVE_PREFIX) -> byId[r.removePrefix(ACTIVE_PREFIX)]?.let { Lists.label(it) } ?: r
+            r == ALL_LISTS -> "Tutti gli elenchi, di ogni categoria" + if (query.isNotEmpty()) " (quelli trovati)" else ""
             r is String && r.startsWith(ALL_PREFIX) -> "Tutti" + if (query.isNotEmpty()) " (quelli trovati)" else ""
             r == CUSTOM_ROW -> "URL personalizzato di una lista M3U…"
             else -> r.toString()
@@ -1248,7 +1254,7 @@ class MainActivity : Activity() {
             fieldRow.addView(reset, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(8) })
             box.addView(fieldRow, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
             box.addView(text(12f, Color.parseColor("#9AD4FF")).apply {
-                text = "OK: attiva/disattiva (salvato subito)  ·  ☰ ricerca ⇄ elenco  ·  ⏪ ⏩ pagina  ·  ⏯ inizio/fine  ·  Indietro: annulla la ricerca, poi chiude"
+                text = "OK: attiva/disattiva  ·  ☰ ricerca ⇄ elenco  ·  ⏪ ⏩ pagina  ·  ⏯ inizio/fine  ·  Indietro: salva e chiude"
             }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
             list.adapter = adapter
             list.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
@@ -1282,9 +1288,8 @@ class MainActivity : Activity() {
                     list.hasFocus() && e.action == KeyEvent.ACTION_DOWN && code == KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> { page(1); true }
                     list.hasFocus() && e.action == KeyEvent.ACTION_DOWN && code == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> { startOrEnd(); true }
                     code == KeyEvent.KEYCODE_BACK -> {
-                        if (e.action == KeyEvent.ACTION_UP) {
-                            if (field.text.isNotEmpty()) clearSearch() else dialog.dismiss()
-                        }
+                        // never an undo: the ticks as they are now are saved and the channels reload
+                        if (e.action == KeyEvent.ACTION_UP) dialog.dismiss()
                         true
                     }
                     code == KeyEvent.KEYCODE_DPAD_DOWN && field.hasFocus() && e.action == KeyEvent.ACTION_DOWN -> {
@@ -1295,6 +1300,7 @@ class MainActivity : Activity() {
                 }
             }
             dialog.setOnDismissListener {
+                Lists.setSelected(this@MainActivity, chosen)
                 // the search and the place stay for the next time the screen is opened
                 listsQuery = field.text.toString(); listsSel = selKey; listsAnchor = anchorKey
                 if (chosen != before) reloadSources()
@@ -1778,6 +1784,7 @@ class MainActivity : Activity() {
         const val TOP_BLOCK = 1
         const val ACTIVE_PREFIX = "\u0001"
         const val ALL_PREFIX = "\u0002"
+        const val ALL_LISTS = ALL_PREFIX + "*"
         const val CUSTOM_ROW = "\u0003custom"
     }
 }

@@ -36,13 +36,14 @@ Samsung TV Plus, regionali…), riscritta in Kotlin. Il player è ExoPlayer (HLS
   **resta attiva**: guardi un canale, riapri il pannello e trovi ancora l'elenco filtrato, sul canale dove eri, finché
   non premi **✕ Azzera ricerca**; allora torna tutto l'elenco **sul punto dove eri prima di cercare**.
   Canali e Guida TV hanno ognuno la sua ricerca e la sua posizione, tenute quando si passa dall'una all'altra.
-- **Elenchi**: una sola schermata con **tutti gli elenchi**: in cima gli *Attivi*, poi le sezioni come nell'addon:
+- **Elenchi**: una sola schermata con **tutti gli elenchi**: in cima la riga *Tutti gli elenchi, di ogni categoria*
+  (attiva o disattiva tutto, qualunque sezione), poi gli *Attivi*, poi le sezioni come nell'addon:
   *Liste WLTV* (DTT, Vari, Regionali, Radio, Pluto TV, Samsung TV, Rakuten, WeDoTv…), *TV dal mondo* (un elenco per
   paese, liste iptv-org), *Webcam* (SkylineWebcams per paese) e *Radio dal mondo* (per paese), ognuna con la riga
   *Tutti*, e in fondo l'**URL personalizzato** di una lista M3U. OK attiva o disattiva e **salva subito** (nessun
   pulsante di conferma). ≡ apre la **ricerca** (anche a voce: «Francia», «webcam Italia»), *Tutti* vale per quelli
-  trovati; Indietro annulla la ricerca e torna sulla riga dove eri, Indietro ancora chiude e i canali si
-  ricaricano. Ricerca e posizione restano per la volta dopo; ✕ o Indietro azzerano la ricerca e tornano sulla
+  trovati. **Indietro chiude sempre** e tiene le spunte così come sono (non annulla niente): i canali si
+  ricaricano con gli elenchi attivi. Ricerca e posizione restano per la volta dopo; ✕ azzera la ricerca e torna sulla
   riga dove eri. ⏪ ⏩ pagina, ⏯ inizio/fine, ≡ passa tra ricerca ed elenco. Si possono attivare **più elenchi insieme**. Il predefinito è *DTT*. I canali di tutti gli elenchi attivi finiscono
   in un'unica lista, divisa in cartelle per elenco e per gruppo, ognuna con il **numero di canali**.
   Gli elenchi restano in memoria e funzionano anche senza rete; si riscaricano tenendo premuto ≡ e da soli dopo un giorno.
