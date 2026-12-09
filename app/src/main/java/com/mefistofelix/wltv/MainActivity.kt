@@ -299,6 +299,7 @@ class MainActivity : Activity() {
         ui.removeCallbacksAndMessages(null)
         player.release()
         io.shutdownNow(); net.shutdownNow(); epgExec.shutdownNow(); searchExec.shutdownNow()
+        fetchRun.shutdownNow(); fetchPool.shutdownNow()
         super.onDestroy()
     }
 
@@ -334,46 +335,91 @@ class MainActivity : Activity() {
 
     // ------------------------------------------------------------------ list loading
 
-    /** Loads every selected source (cache first; a source older than a day, or [refresh], is downloaded again). */
+    /** Downloads of channel lists run [FETCH_THREADS] at a time; [fetchRun] waits for them off the [net] thread. */
+    private val fetchPool = Executors.newFixedThreadPool(FETCH_THREADS)
+    private val fetchRun = Executors.newSingleThreadExecutor()
+    /** Bumped by every [loadList]: work of an older load (lists changed meanwhile) is dropped. Main thread only. */
+    @Volatile private var loadGen = 0
+
+    /**
+     * Loads every selected source. The copies saved on the TV are shown at once; the sources missing, older than a day,
+     * or all of them with [refresh], are then downloaded several at a time, and the list is shown again only if they
+     * changed (same row kept). Files of the lists that are off are deleted.
+     */
     private fun loadList(refresh: Boolean, then: (() -> Unit)? = null) {
         val ids = Lists.selected(this)
+        val gen = ++loadGen
         status(if (refresh) "Aggiorno ${ids.size} elenchi…" else "Caricamento elenchi…")
         net.execute {
-            val order = Lists.catalog(this, false).values.flatten().map { it.id }
+            val order = Lists.catalog(this, refresh).values.flatten().map { it.id }
             val sorted = ids.sortedBy { order.indexOf(it).let { i -> if (i < 0) Int.MAX_VALUE else i } }
-            val all = ArrayList<Channel>()
-            val titles = ArrayList<String>()
-            var failed = 0
-            for ((i, id) in sorted.withIndex()) {
-                if (sorted.size > 3) ui.post { status("Carico elenchi ${i + 1}/${sorted.size}…") }
-                val stale = !refresh && System.currentTimeMillis() - prefs.getLong("loaded_$id", 0) > 24 * 3600_000L
-                var list = Lists.load(this, id, refresh || stale)
-                if (list == null && !(refresh || stale)) list = Lists.load(this, id, true)
-                if (list == null) {
-                    failed++; continue
-                }
-                if (refresh || stale) prefs.edit().putLong("loaded_$id", System.currentTimeMillis()).apply()
-                titles += list.first().source
-                all += list
+            runCatching { Lists.prune(this, ids) }
+            // 1. what is already on the TV
+            val have: Map<String, List<Channel>?> = if (refresh) emptyMap() else sorted.associateWith { Lists.load(this, it, false, offline = true) }
+            val now = System.currentTimeMillis()
+            val todo = sorted.filter { refresh || have[it] == null || now - prefs.getLong("loaded_$it", 0) > DAY_MS }
+            var first = true
+            if (have.values.any { it != null }) {
+                val left = todo.size
+                ui.post { if (gen == loadGen) showLoaded(sorted, have, refresh = false, first = true, pending = left, then = then) }
+                first = false
             }
-            val unique = all.distinctBy { it.key }
-            ui.post {
-                if (unique.isEmpty()) {
-                    status("Elenchi non disponibili: controlla la connessione e premi ≡ per riprovare")
-                    showPanel()
-                    return@post
+            if (todo.isEmpty()) return@execute
+            // 2. the rest from the network, in the background
+            val firstShow = first
+            fetchRun.execute {
+                val done = java.util.concurrent.atomic.AtomicInteger()
+                val jobs = todo.map { id ->
+                    fetchPool.submit<List<Channel>?> {
+                        if (gen != loadGen) return@submit null
+                        val l = Lists.load(this, id, true)
+                        if (l != null) prefs.edit().putLong("loaded_$id", System.currentTimeMillis()).apply()
+                        val n = done.incrementAndGet()
+                        if (firstShow || refresh) ui.post { if (gen == loadGen) status("Scarico elenchi $n/${todo.size}…") }
+                        l
+                    }
                 }
-                setChannels(unique, titles)
-                val note = if (failed > 0) " ($failed elenchi non raggiungibili)" else ""
-                status((if (refresh) "Elenchi aggiornati: " else "") + "${unique.size} canali$note")
-                if (current == null) {
-                    val last = prefs.getString("last", null)
-                    val ch = pool().firstOrNull { it.key == last }
-                    if (ch != null) { play(ch); hiddenOn = ch.key } else showPanel()
+                val got = todo.zip(jobs.map { runCatching { it.get() }.getOrNull() }).toMap()
+                if (gen != loadGen) return@execute
+                val changed = firstShow || todo.any { got[it] != null && got[it] != have[it] }
+                val lists = sorted.associateWith { got[it] ?: have[it] }
+                ui.post {
+                    if (gen != loadGen) return@post
+                    if (changed) showLoaded(sorted, lists, refresh, firstShow, 0, if (firstShow) then else null)
+                    else status("${channels.size} canali")
                 }
-                then?.invoke()
             }
         }
+    }
+
+    /** Shows the loaded lists; on the [first] show of a load it also starts the last channel and runs [then]. */
+    private fun showLoaded(
+        ids: List<String>, lists: Map<String, List<Channel>?>, refresh: Boolean, first: Boolean, pending: Int,
+        then: (() -> Unit)?,
+    ) {
+        val loaded = ids.mapNotNull { lists[it] }
+        val failed = ids.size - loaded.size
+        val unique = loaded.flatten().distinctBy { it.key }
+        if (unique.isEmpty()) {
+            if (pending > 0) return
+            status("Elenchi non disponibili: controlla la connessione e premi ≡ per riprovare")
+            showPanel()
+            return
+        }
+        setChannels(unique, loaded.map { it.first().source })
+        val note = when {
+            pending > 0 -> "  ·  aggiorno $pending elenchi…"
+            failed > 0 -> " ($failed elenchi non raggiungibili)"
+            else -> ""
+        }
+        status((if (refresh) "Elenchi aggiornati: " else "") + "${unique.size} canali$note")
+        if (!first) return
+        if (current == null) {
+            val last = prefs.getString("last", null)
+            val ch = pool().firstOrNull { it.key == last }
+            if (ch != null) { play(ch); hiddenOn = ch.key } else showPanel()
+        }
+        then?.invoke()
     }
 
     /**
@@ -1001,9 +1047,9 @@ class MainActivity : Activity() {
     private var listsAnchor: String? = null
 
     private fun chooseLists() {
-        status("Scarico gli elenchi disponibili…")
+        status("Apro gli elenchi…")
         net.execute {
-            val cat = Lists.catalog(this, true)
+            val cat = Lists.catalog(this, false)
             ui.post {
                 status("")
                 ListsManager(cat).show()
@@ -1785,6 +1831,8 @@ class MainActivity : Activity() {
         const val ACTIVE_PREFIX = "\u0001"
         const val ALL_PREFIX = "\u0002"
         const val ALL_LISTS = ALL_PREFIX + "*"
+        const val FETCH_THREADS = 5
+        const val DAY_MS = 24 * 3600_000L
         const val CUSTOM_ROW = "\u0003custom"
     }
 }
