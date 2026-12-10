@@ -44,7 +44,7 @@ Samsung TV Plus, regionali…), riscritta in Kotlin. Il player è ExoPlayer (HLS
   pulsante di conferma). ≡ apre la **ricerca** (anche a voce: «Francia», «webcam Italia»), *Tutti* vale per quelli
   trovati. **Indietro chiude sempre** e tiene le spunte così come sono (non annulla niente): i canali si
   ricaricano con gli elenchi attivi. Ricerca e posizione restano per la volta dopo; ✕ azzera la ricerca e torna sulla
-  riga dove eri. ⏪ ⏩ pagina, ⏯ inizio/fine, ≡ passa tra ricerca ed elenco. Si possono attivare **più elenchi insieme**. Il predefinito è *DTT*. I canali di tutti gli elenchi attivi finiscono
+  riga dove eri. ⏪ ⏩ pagina, ⏯ inizio/fine, ≡ passa tra ricerca ed elenco. **Aggiorna tutto** riscarica subito gli elenchi attivi, gli indici e la guida TV. Si possono attivare **più elenchi insieme**. Il predefinito è *DTT*. I canali di tutti gli elenchi attivi finiscono
   in un'unica lista, divisa in cartelle per elenco e per gruppo, ognuna con il **numero di canali**.
   Gli elenchi restano in memoria e funzionano anche senza rete: all'avvio i canali compaiono subito dalla copia salvata,
   e gli elenchi con più di 3 giorni si aggiornano in sottofondo (più alla volta), senza spostarti dalla riga dove sei.

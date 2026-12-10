@@ -1095,6 +1095,9 @@ class MainActivity : Activity() {
         private var selKey: String? = null
         private var anchorKey: String? = null
         private val reset = button("✕ Azzera ricerca") { clearSearch() }.apply { visibility = View.GONE }
+        // explicit download of everything now (lists on, indexes, TV guide), for who does not want to wait for the timers
+        private var forceRefresh = false
+        private val refreshAll = button("Aggiorna tutto") { forceRefresh = true; dialog.dismiss() }
         private var query = ""
 
         private fun key(r: Any): String = when (r) {
@@ -1315,6 +1318,7 @@ class MainActivity : Activity() {
             val fieldRow = LinearLayout(this@MainActivity).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
             fieldRow.addView(field, LinearLayout.LayoutParams(0, -2, 1f))
             fieldRow.addView(reset, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(8) })
+            fieldRow.addView(refreshAll, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(8) })
             box.addView(fieldRow, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
             box.addView(text(12f, Color.parseColor("#9AD4FF")).apply {
                 text = "OK: attiva/disattiva  ·  ☰ ricerca ⇄ elenco  ·  ⏪ ⏩ pagina  ·  ⏯ inizio/fine  ·  Indietro: salva e chiude"
@@ -1366,7 +1370,9 @@ class MainActivity : Activity() {
                 Lists.setSelected(this@MainActivity, chosen)
                 // the search and the place stay for the next time the screen is opened
                 listsQuery = field.text.toString(); listsSel = selKey; listsAnchor = anchorKey
-                if (chosen != before) reloadSources()
+                if (forceRefresh) {
+                    loadList(refresh = true); updateEpg(force = true)
+                } else if (chosen != before) reloadSources()
             }
             build()
             // start on the first active list (or the first row)
