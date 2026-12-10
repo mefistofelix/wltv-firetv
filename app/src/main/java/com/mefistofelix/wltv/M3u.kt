@@ -16,6 +16,16 @@ data class Channel(
     val lcn: Boolean = false,
 ) {
     val key: String get() = url.trim()
+
+    fun toJson(): org.json.JSONObject = org.json.JSONObject().put("name", name).put("url", url).put("number", number)
+        .put("group", group).put("logo", logo).put("tvgId", tvgId).put("source", source).put("lcn", lcn)
+
+    companion object {
+        fun fromJson(o: org.json.JSONObject) = Channel(
+            o.optString("name"), o.optString("url"), o.optInt("number", 0), o.optString("group"), o.optString("logo"),
+            o.optString("tvgId"), o.optString("source"), o.optBoolean("lcn"),
+        )
+    }
 }
 
 object M3u {

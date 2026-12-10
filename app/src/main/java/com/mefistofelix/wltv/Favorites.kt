@@ -17,10 +17,7 @@ class Favorites(context: Context) {
             val a = JSONArray(prefs.getString("channels", "[]"))
             for (i in 0 until a.length()) {
                 val o = a.getJSONObject(i)
-                list += Channel(
-                    o.optString("name"), o.optString("url"), o.optInt("number", 0), o.optString("group"),
-                    o.optString("logo"), o.optString("tvgId"), o.optString("source"),
-                )
+                list += Channel.fromJson(o)
             }
         }
     }
@@ -46,8 +43,7 @@ class Favorites(context: Context) {
 
     private fun save() {
         val a = JSONArray()
-        for (c in list) a.put(JSONObject().put("name", c.name).put("url", c.url).put("number", c.number).put("group", c.group)
-            .put("logo", c.logo).put("tvgId", c.tvgId).put("source", c.source))
+        for (c in list) a.put(c.toJson())
         prefs.edit().putString("channels", a.toString()).apply()
     }
 }

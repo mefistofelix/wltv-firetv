@@ -170,6 +170,10 @@ class MainActivity : Activity() {
         epg = Epg(this)
         buildUi()
         loadState()
+        // black screen no more: say what is going on, and start the last channel at once, without waiting for the lists
+        message("Fire TV Live: avvio…", keepOpen = true)
+        prefs.getString("lastChannel", null)?.let { runCatching { Channel.fromJson(JSONObject(it)) }.getOrNull() }
+            ?.takeIf { it.url.isNotEmpty() }?.let { ch -> ui.post { if (current == null) { play(ch); hiddenOn = ch.key } } }
         logos.init { rowAdapter.notifyDataSetChanged() }
         player = ExoPlayer.Builder(this).build()
         playerView.player = player
@@ -350,12 +354,15 @@ class MainActivity : Activity() {
         val ids = Lists.selected(this)
         val gen = ++loadGen
         status(if (refresh) "Aggiorno ${ids.size} elenchi…" else "Caricamento elenchi…")
+        val t0 = System.currentTimeMillis()
         net.execute {
             val order = Lists.catalog(this, refresh).values.flatten().map { it.id }
+            Log.i(tag, "load: catalog ${System.currentTimeMillis() - t0} ms")
             val sorted = ids.sortedBy { order.indexOf(it).let { i -> if (i < 0) Int.MAX_VALUE else i } }
             runCatching { Lists.prune(this, ids) }
             // 1. what is already on the TV
             val have: Map<String, List<Channel>?> = if (refresh) emptyMap() else sorted.associateWith { Lists.load(this, it, false, offline = true) }
+            Log.i(tag, "load: ${have.values.count { it != null }}/${sorted.size} lists from the TV, ${have.values.sumOf { it?.size ?: 0 }} channels, ${System.currentTimeMillis() - t0} ms")
             val now = System.currentTimeMillis()
             val todo = sorted.filter { refresh || have[it] == null || now - prefs.getLong("loaded_$it", 0) > DAY_MS }
             var first = true
@@ -398,6 +405,7 @@ class MainActivity : Activity() {
         then: (() -> Unit)?,
     ) {
         val loaded = ids.mapNotNull { lists[it] }
+        val t0 = System.currentTimeMillis()
         val failed = ids.size - loaded.size
         val unique = loaded.flatten().distinctBy { it.key }
         if (unique.isEmpty()) {
@@ -407,6 +415,7 @@ class MainActivity : Activity() {
             return
         }
         setChannels(unique, loaded.map { it.first().source })
+        Log.i(tag, "show: ${unique.size} channels in ${System.currentTimeMillis() - t0} ms")
         val note = when {
             pending > 0 -> "  ·  aggiorno $pending elenchi…"
             failed > 0 -> " ($failed elenchi non raggiungibili)"
@@ -665,7 +674,7 @@ class MainActivity : Activity() {
     private fun play(ch: Channel) {
         if (current?.key != ch.key) stats.save()
         current = ch
-        prefs.edit().putString("last", ch.key).apply()
+        prefs.edit().putString("last", ch.key).putString("lastChannel", ch.toJson().toString()).apply()
         val gen = ++playGen
         info(ch, "Caricamento…", keepOpen = true)
         player.stop()

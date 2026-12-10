@@ -38,7 +38,8 @@ class Epg(private val context: Context) {
         // re-parse when the file changed or the kept window is getting old
         if (!file.exists()) return false
         if (!downloaded && parsedAt != 0L && System.currentTimeMillis() - parsedAt < 3 * 3600_000L) return false
-        return runCatching { parse(); true }.getOrDefault(false)
+        val t0 = System.currentTimeMillis()
+        return runCatching { parse(); true }.getOrDefault(false).also { android.util.Log.i("WLTV", "epg: parsed in ${System.currentTimeMillis() - t0} ms") }
     }
 
     private fun download(): Boolean {
