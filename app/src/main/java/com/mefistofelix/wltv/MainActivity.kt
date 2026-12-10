@@ -109,6 +109,7 @@ class MainActivity : Activity() {
     private lateinit var detailNext: TextView
     /** Settings button focused last: ◀ from the list goes back to it. */
     private var lastSetting: View? = null
+    private var lastTop: View? = null
     /** Index in [items] of the row the user is on, and its height on screen. */
     private var chanPos = 0
     private var chanTop = 0
@@ -783,7 +784,11 @@ class MainActivity : Activity() {
                     // from the top (search, tabs, Elenchi) down to the user's row; from the list (or the video) to the search
                     if (panelOpen && !channelList.hasFocus()) {
                         hideKeyboard(); focusChannels()
-                    } else openSearch()
+                    } else {
+                        // up to where the user was on top (a button, or the search field with its keyboard)
+                        val back = lastTop?.takeIf { panelOpen && it !== search && it.visibility == View.VISIBLE }
+                        if (back != null) back.requestFocus() else openSearch()
+                    }
                 }
                 menuLongHandled = false
             }
@@ -909,14 +914,14 @@ class MainActivity : Activity() {
 
     // ------------------------------------------------------------------ panel
 
-    /** Opens on the row the user left, or on the channel playing if they zapped away from it meanwhile. */
+    /** Opens on the channel playing (at the height it has on screen when it is drawn), or where the user is when nothing plays. */
     private fun showPanel() {
         if (panel.visibility != View.VISIBLE) {
             panel.visibility = View.VISIBLE
             bannerBox.visibility = View.GONE
-            // zapped with the video in front (the channel is not the one playing when the panel closed): open on it
+            // opens on the channel playing (kept in place when it is the row the user is on)
             val c = current
-            val zapped = c != null && (sel == null || (hiddenOn != null && c.key != hiddenOn))
+            val zapped = c != null && sel?.ch != c.key
             val target = if (zapped) Pos(c!!.key, block = sel?.block ?: 0) else sel
             val drawn = indexOf(target).let { channelList.getChildAt(it - channelList.firstVisiblePosition)?.top }
             rebuild(target, if (target == sel) chanTop else drawn ?: dp(60))
@@ -1612,23 +1617,24 @@ class MainActivity : Activity() {
             background = box()
             setPadding(dp(18), dp(12), dp(18), dp(12))
         }
-        // name and version, then the commands
+        // name and version, and the lists on
         val titleRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         header = text(15f, bold = true)
-        titleRow.addView(header, LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = dp(8) })
-        settings = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        listButton = button("Elenchi") { chooseLists() }
-        settings.addView(listButton, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(6) })
-        titleRow.addView(settings)
+        titleRow.addView(header, LinearLayout.LayoutParams(-2, -2).apply { rightMargin = dp(12) })
+        listTitle = text(13f, Color.parseColor("#BBBBBB")).apply { gravity = Gravity.END }
+        titleRow.addView(listTitle, LinearLayout.LayoutParams(0, -2, 1f))
         chan.addView(titleRow)
-        // the two views as tabs (the one on show is filled), and the lists on
+        // the two views as tabs (the one on show is filled), and Elenchi on the right
         tabs = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         tabChannels = button("Canali") { setMode(false); focusChannels() }
         tabGuide = button("Guida TV") { setMode(true); focusChannels() }
         tabs.addView(tabChannels, LinearLayout.LayoutParams(-2, -2).apply { rightMargin = dp(6) })
         tabs.addView(tabGuide, LinearLayout.LayoutParams(-2, -2).apply { rightMargin = dp(12) })
-        listTitle = text(13f, Color.parseColor("#BBBBBB")).apply { gravity = Gravity.END }
-        tabs.addView(listTitle, LinearLayout.LayoutParams(0, -2, 1f))
+        tabs.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
+        settings = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        listButton = button("Elenchi") { chooseLists() }
+        settings.addView(listButton, LinearLayout.LayoutParams(-2, -2))
+        tabs.addView(settings)
         chan.addView(tabs, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
         updateTabs()
         search = SearchField(this).apply {
@@ -1743,6 +1749,10 @@ class MainActivity : Activity() {
         panel.addView(detailBox, FrameLayout.LayoutParams(dw, -2, Gravity.END or Gravity.TOP).apply { setMargins(0, dp(16), dp(16), dp(16)) })
 
         root.addView(panel, FrameLayout.LayoutParams(-1, -1))
+        // the place on top (search field, tabs, Elenchi, ✕) that ≡ from the list goes back to
+        root.viewTreeObserver.addOnGlobalFocusChangeListener { _, now ->
+            if (now != null && (now === search || now === tabChannels || now === tabGuide || now === listButton || now === resetButton)) lastTop = now
+        }
         // hidden until needed: a visible panel at start would give the search field the initial focus (and the keyboard)
         panel.visibility = View.GONE
         setContentView(root)
