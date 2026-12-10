@@ -47,9 +47,9 @@ Samsung TV Plus, regionali…), riscritta in Kotlin. Il player è ExoPlayer (HLS
   riga dove eri. ⏪ ⏩ pagina, ⏯ inizio/fine, ≡ passa tra ricerca ed elenco. Si possono attivare **più elenchi insieme**. Il predefinito è *DTT*. I canali di tutti gli elenchi attivi finiscono
   in un'unica lista, divisa in cartelle per elenco e per gruppo, ognuna con il **numero di canali**.
   Gli elenchi restano in memoria e funzionano anche senza rete: all'avvio i canali compaiono subito dalla copia salvata,
-  e gli elenchi con più di un giorno si aggiornano in sottofondo (più alla volta), senza spostarti dalla riga dove sei.
+  e gli elenchi con più di 3 giorni si aggiornano in sottofondo (più alla volta), senza spostarti dalla riga dove sei.
   Tenendo premuto ≡ si riscarica tutto. Gli elenchi spenti vengono cancellati dalla TV.
-- **Guida programmi**: la guida EPG di WLTV (`epg-guide.com/wltv.xz`, la stessa dell'addon) viene scaricata e letta
+- **Guida programmi**: la guida EPG di WLTV (`epg-guide.com/wltv.xz`, la stessa dell'addon) viene scaricata una volta al giorno e letta
   sulla TV. Sotto ogni canale c'è il **programma in onda** con orario e barra di avanzamento. Cambiando canale
   compare per qualche secondo un riquadro con logo, programma, ora di inizio e di fine, **barra di avanzamento**,
   minuti mancanti e programma successivo.

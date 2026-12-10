@@ -1854,7 +1854,8 @@ class MainActivity : Activity() {
         const val ALL_PREFIX = "\u0002"
         const val ALL_LISTS = ALL_PREFIX + "*"
         const val FETCH_THREADS = 5
-        const val DAY_MS = 24 * 3600_000L
+        /** Channel lists are downloaded again after 3 days (or on long Menu). */
+        const val DAY_MS = 3 * 24 * 3600_000L
         const val CUSTOM_ROW = "\u0003custom"
     }
 }

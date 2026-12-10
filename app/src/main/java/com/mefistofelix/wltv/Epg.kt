@@ -17,7 +17,7 @@ class Prog(val start: Long, val stop: Long, val title: String, val category: Str
 
 /**
  * The WLTV programme guide: XMLTV at http://epg-guide.com/wltv.xz (utils.EPG_URL, ~22k programmes, ~500 channels),
- * downloaded at most every 12 hours (the addon: once a day; 429 = banned for a while) and kept in files/epg.xz.
+ * downloaded at most once a day (as the addon; 429 = banned for a while) and kept in files/epg.xz.
  * It is parsed in a background thread; only the programmes around now (from 1 h ago to 30 h ahead) are kept.
  * Channels are matched by tvg-id, then by display name. Also the source of the channel icons ([Logos]).
  */
@@ -34,7 +34,7 @@ class Epg(private val context: Context) {
     fun update(force: Boolean = false): Boolean {
         val age = System.currentTimeMillis() - file.lastModified()
         var downloaded = false
-        if (force || !file.exists() || age > 12 * 3600_000L) downloaded = runCatching { download() }.getOrDefault(false)
+        if (force || !file.exists() || age > 24 * 3600_000L) downloaded = runCatching { download() }.getOrDefault(false)
         // re-parse when the file changed or the kept window is getting old
         if (!file.exists()) return false
         if (!downloaded && parsedAt != 0L && System.currentTimeMillis() - parsedAt < 3 * 3600_000L) return false

@@ -23,6 +23,7 @@ object Lists {
     const val CUSTOM = "custom"
     private const val DAY = 24 * 3600_000L
     private const val WEEK = 7 * DAY
+    private const val MONTH = 30 * DAY
 
     data class Source(val id: String, val title: String, val section: String)
 
@@ -48,7 +49,7 @@ object Lists {
 
     /**
      * All sources, by section ([SECTIONS] order). The indexes come from the cache; they are downloaded when [refresh],
-     * missing, or old (the WLTV index after a day, the .bin resources after a week).
+     * missing, or old (the WLTV index after a week, the .bin resources after a month).
      */
     @Volatile private var memo: Map<String, List<Source>>? = null
     @Volatile private var memoOffline = false
@@ -81,7 +82,7 @@ object Lists {
     }
 
     private fun wltv(c: Context, refresh: Boolean, offline: Boolean): List<Source> {
-        val text = cached(c, "lists.json", refresh, DAY, offline && File(c.filesDir, "lists.json").exists()) { Http.get("$API/all.json").takeIf { it.trimStart().startsWith("[") } }
+        val text = cached(c, "lists.json", refresh, WEEK, offline && File(c.filesDir, "lists.json").exists()) { Http.get("$API/all.json").takeIf { it.trimStart().startsWith("[") } }
         val out = ArrayList<Source>()
         runCatching {
             val a = JSONArray(text ?: "[]")
@@ -208,9 +209,9 @@ object Lists {
     /** A copy of resource [name] is on the TV. */
     private fun has(c: Context, name: String) = File(c.filesDir, resFile(name)).exists()
 
-    /** A decoded .bin resource of the addon's file repository (base64 of raw deflate), cached for a week. */
+    /** A decoded .bin resource of the addon's file repository (base64 of raw deflate), cached for a month. */
     private fun resource(c: Context, name: String, refresh: Boolean, offline: Boolean = false): String? =
-        cached(c, resFile(name), refresh, WEEK, offline) {
+        cached(c, resFile(name), refresh, MONTH, offline) {
             val b64 = Http.get("$FILES/$name")
             val raw = Base64.decode(b64.trim(), Base64.DEFAULT)
             val inf = Inflater(true).apply { setInput(raw) }
