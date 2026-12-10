@@ -50,6 +50,7 @@ import androidx.media3.exoplayer.drm.DefaultDrmSessionManagerProvider
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
+import java.util.Locale
 import java.util.concurrent.Executors
 
 /**
@@ -99,6 +100,8 @@ class MainActivity : Activity() {
     private lateinit var resetButton: Button
     private lateinit var settings: LinearLayout
     private lateinit var detailBox: LinearLayout
+    private lateinit var progressBox: LinearLayout
+    private lateinit var progressText: TextView
     private lateinit var detailLogo: ImageView
     private lateinit var detailTitle: TextView
     private lateinit var detailFolder: TextView
@@ -354,7 +357,8 @@ class MainActivity : Activity() {
     private fun loadList(refresh: Boolean, then: (() -> Unit)? = null) {
         val ids = Lists.selected(this)
         val gen = ++loadGen
-        status(if (refresh) "Aggiorno ${ids.size} elenchi…" else "Caricamento elenchi…")
+        status(if (refresh) "Aggiorno gli elenchi in sottofondo…" else "Caricamento elenchi…")
+        progress(if (refresh) "Aggiorno gli elenchi…" else null)
         val t0 = System.currentTimeMillis()
         net.execute {
             // the indexes on the TV, whatever their age: the start never waits for the network (they are renewed below)
@@ -397,19 +401,22 @@ class MainActivity : Activity() {
                         val at = System.currentTimeMillis()
                         prefs.edit().putLong("loaded_$id", if (l != null) at else at - DAY_MS + 6 * 3600_000L).apply()
                         val n = done.incrementAndGet()
-                        if (firstShow || refresh) ui.post { if (gen == loadGen) status("Scarico elenchi $n/${todo.size}…") }
+                        // counted on all the lists ticked: the ones not due are already up to date
+                        val upToDate = sorted.size - todo.size + n
+                        ui.post { if (gen == loadGen) progress("Aggiorno gli elenchi: $upToDate di ${sorted.size}") }
                         l != null && Lists.stamp(this, id) != before
                     }
                 }
                 val changed = jobs.map { runCatching { it.get() }.getOrDefault(false) }.any { it }
                 if (gen != loadGen) return@execute
                 if (!firstShow && !refresh && !changed) {
-                    ui.post { if (gen == loadGen) status("${channels.size} canali") }
+                    ui.post { if (gen == loadGen) { progress(null); status(channelsLine()) } }
                     return@execute
                 }
+                ui.post { if (gen == loadGen) progress("Aggiorno gli elenchi: preparo i canali…") }
                 val lists = sorted.associateWith { Lists.load(this, it, false, offline = true) }
                 ui.post {
-                    if (gen == loadGen) showLoaded(sorted, lists, refresh, firstShow, 0, if (firstShow) then else null)
+                    if (gen == loadGen) { progress(null); showLoaded(sorted, lists, refresh, firstShow, 0, if (firstShow) then else null) }
                 }
             }
         }
@@ -423,6 +430,7 @@ class MainActivity : Activity() {
         val loaded = ids.mapNotNull { lists[it] }
         val unique = loaded.flatten().distinctBy { it.key }
         val titles = loaded.map { it.first().source }
+        prefs.edit().putStringSet("emptyLists", ids.filter { lists[it] == null }.toSet()).apply()
         if (unique.isNotEmpty()) snapExec.execute { runCatching { Snapshot.write(this, ids.joinToString("\n"), titles, unique) } }
         showChannels(unique, titles, refresh, first, pending, ids.size - loaded.size, then)
     }
@@ -443,12 +451,7 @@ class MainActivity : Activity() {
         }
         setChannels(unique, titles)
         Log.i(tag, "show: ${unique.size} channels in ${System.currentTimeMillis() - t0} ms")
-        val note = when {
-            pending > 0 -> "  ·  aggiorno $pending elenchi…"
-            failed > 0 -> " ($failed elenchi non raggiungibili)"
-            else -> ""
-        }
-        status((if (refresh) "Elenchi aggiornati: " else "") + "${unique.size} canali$note")
+        status(channelsLine(refresh))
         if (!first) return
         if (current == null) {
             val last = prefs.getString("last", null)
@@ -489,20 +492,32 @@ class MainActivity : Activity() {
         if (pendingQuery == null) anchor = null
     }
 
+    /** "43.699 canali da 438 elenchi  ·  123 vuoti o non raggiungibili": the same numbers as Elenchi. */
+    private fun channelsLine(updated: Boolean = false): String {
+        val ticked = Lists.selected(this).size
+        val empty = (ticked - sourceTitles.size).coerceAtLeast(0)
+        val n = String.format(Locale.ITALY, "%,d", channels.size)
+        return (if (updated) "Elenchi aggiornati: " else "") + "$n canali" +
+            (if (ticked > 1) " da ${sourceTitles.size} elenchi" else "") + (if (empty > 0) "  ·  $empty vuoti o non raggiungibili" else "")
+    }
+
     private fun setChannels(list: List<Channel>, titles: List<String>) {
         channels = list
         favs.refresh(list)
         byKey = list.associateBy { it.key }
         sourceTitles = titles
-        val name = when (titles.size) {
-            0 -> ""
-            1 -> titles[0]
-            else -> "${titles[0]} + ${titles.size - 1}"
+        // one count everywhere: the lists ticked in Elenchi, and how many of them gave channels
+        val ticked = Lists.selected(this).size
+        val name = when {
+            titles.isEmpty() -> ""
+            ticked <= 1 && titles.size == 1 -> titles[0]
+            titles.size >= ticked -> "$ticked elenchi"
+            else -> "${titles.size} di $ticked elenchi con canali"
         }
         header.text = "Fire TV Live ${updater.installedCode}"
         listName = name
         updateTitle()
-        listButton.text = "Elenchi (${titles.size})"
+        listButton.text = "Elenchi ($ticked)"
         current = current?.let { c -> channels.firstOrNull { it.key == c.key } ?: c }
         rebuild()
         // a search saved at the last exit, or one on while the lists changed: run it again on the new channels, same row
@@ -670,7 +685,7 @@ class MainActivity : Activity() {
         if (st.query.isBlank()) {
             rebuild(sel ?: current?.let { Pos(it.key) }, if (sel != null) chanTop else dp(60))
             if (guide) status(if (epg.parsedAt == 0L) "Guida TV in caricamento…" else "Programmi in onda e prossimi")
-            else status("${channels.size} canali")
+            else status(channelsLine())
         } else {
             items = emptyList(); rowAdapter.notifyDataSetChanged()
             if (guide) items = buildItems() // fills guideRows for the search
@@ -1086,10 +1101,13 @@ class MainActivity : Activity() {
     private var listsSel: String? = null
     private var listsAnchor: String? = null
 
+    private val uiWork = Executors.newSingleThreadExecutor()
+
     private fun chooseLists() {
+        // not on [net]: a load or an update going on there must not keep this screen waiting
         status("Apro gli elenchi…")
-        net.execute {
-            val cat = Lists.catalog(this, false)
+        uiWork.execute {
+            val cat = Lists.catalog(this, false, offline = true)
             ui.post {
                 status("")
                 ListsManager(cat).show()
@@ -1105,6 +1123,8 @@ class MainActivity : Activity() {
      */
     private inner class ListsManager(private val cat: Map<String, List<Lists.Source>>) {
         private val before = Lists.selected(this@MainActivity)
+        /** Ticked lists that gave no channels at the last load (empty, or the site did not answer). */
+        private val emptyIds = prefs.getStringSet("emptyLists", emptySet()).orEmpty()
         private val chosen = before.toMutableSet()
         private val sources = Lists.SECTIONS.flatMap { cat[it].orEmpty() }
         private val byId = sources.associateBy { it.id }
@@ -1153,7 +1173,8 @@ class MainActivity : Activity() {
             }
             rows = out
             adapter.notifyDataSetChanged()
-            title.text = "Elenchi canali  ·  ${chosen.size} attivi" + if (query.isNotEmpty()) "  ·  ricerca “${field.text}”" else ""
+            val empty = chosen.count { it in emptyIds }
+            title.text = "Elenchi canali  ·  ${chosen.size} attivi" + (if (empty > 0) " ($empty vuoti o non raggiungibili)" else "") + if (query.isNotEmpty()) "  ·  ricerca “${field.text}”" else ""
         }
 
         /** After a rebuild the same row stays selected (or the same list in its section, or the first row). */
@@ -1208,8 +1229,9 @@ class MainActivity : Activity() {
             (if (r == ALL_LISTS) sources else cat[r.removePrefix(ALL_PREFIX)].orEmpty()).filter { visible(it) }
 
         private fun label(r: Any): String = when {
-            r is Lists.Source -> r.title
-            r is String && r.startsWith(ACTIVE_PREFIX) -> byId[r.removePrefix(ACTIVE_PREFIX)]?.let { Lists.label(it) } ?: r
+            r is Lists.Source -> r.title + if (r.id in chosen && r.id in emptyIds) "   · vuoto o non raggiungibile" else ""
+            r is String && r.startsWith(ACTIVE_PREFIX) -> (byId[r.removePrefix(ACTIVE_PREFIX)]?.let { Lists.label(it) } ?: r) +
+                if (r.removePrefix(ACTIVE_PREFIX) in emptyIds) "   · vuoto o non raggiungibile" else ""
             r == ALL_LISTS -> "Tutti gli elenchi, di ogni categoria" + if (query.isNotEmpty()) " (quelli trovati)" else ""
             r is String && r.startsWith(ALL_PREFIX) -> "Tutti" + if (query.isNotEmpty()) " (quelli trovati)" else ""
             r == CUSTOM_ROW -> "URL personalizzato di una lista M3U…"
@@ -1478,6 +1500,12 @@ class MainActivity : Activity() {
     }
 
     private fun dp(v: Int) = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v.toFloat(), resources.displayMetrics).toInt()
+
+    /** The small progress badge (null hides it). It never takes the focus or blocks a screen. */
+    private fun progress(text: String?) {
+        progressBox.visibility = if (text == null) View.GONE else View.VISIBLE
+        if (text != null) progressText.text = text
+    }
 
     private fun status(s: String) {
         status.text = s
@@ -1781,6 +1809,19 @@ class MainActivity : Activity() {
         panel.addView(detailBox, FrameLayout.LayoutParams(dw, -2, Gravity.END or Gravity.TOP).apply { setMargins(0, dp(16), dp(16), dp(16)) })
 
         root.addView(panel, FrameLayout.LayoutParams(-1, -1))
+        // downloads in the background: a small spinner with the progress, bottom right, over the video and the panel
+        progressBox = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = GradientDrawable().apply { setColor(Color.parseColor("#D90B0F14")); cornerRadius = dp(8).toFloat() }
+            setPadding(dp(12), dp(8), dp(14), dp(8))
+            visibility = View.GONE
+        }
+        progressBox.addView(ProgressBar(this, null, android.R.attr.progressBarStyleSmall).apply { isIndeterminate = true },
+            LinearLayout.LayoutParams(dp(18), dp(18)).apply { rightMargin = dp(10) })
+        progressText = text(14f, Color.parseColor("#DDDDDD"))
+        progressBox.addView(progressText)
+        root.addView(progressBox, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.END).apply { setMargins(0, 0, dp(24), dp(24)) })
         // the place on top (search field, tabs, Elenchi, ✕) that ≡ from the list goes back to
         root.viewTreeObserver.addOnGlobalFocusChangeListener { _, now ->
             if (now != null && (now === search || now === tabChannels || now === tabGuide || now === listButton || now === resetButton)) lastTop = now
