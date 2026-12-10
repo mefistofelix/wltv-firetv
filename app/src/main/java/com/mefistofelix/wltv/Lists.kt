@@ -245,6 +245,16 @@ object Lists {
     }
 
     private fun listFile(id: String) = "list_" + safe(id) + ".m3u"
+
+    /** Content stamp of the copy of [id] on the TV, to tell whether a download changed it (webcams: from the index). */
+    fun stamp(c: Context, id: String): Int {
+        val f = when (id.substringBefore(':')) {
+            "cam" -> return 0
+            "radio" -> radioFile(c, id.substringAfter(':'))?.let { File(c.filesDir, resFile("worldradio/$it")) }
+            else -> File(c.filesDir, listFile(id))
+        }
+        return f?.takeIf { it.exists() }?.readText()?.hashCode() ?: -1
+    }
     private fun resFile(name: String) = "res_" + safe(name) + ".json"
 
     private fun radioFile(c: Context, code: String): String? = runCatching {

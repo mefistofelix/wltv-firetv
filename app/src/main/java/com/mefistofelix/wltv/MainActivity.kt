@@ -362,63 +362,86 @@ class MainActivity : Activity() {
             Log.i(tag, "load: catalog ${System.currentTimeMillis() - t0} ms")
             val sorted = ids.sortedBy { order.indexOf(it).let { i -> if (i < 0) Int.MAX_VALUE else i } }
             runCatching { Lists.prune(this, ids) }
-            // 1. what is already on the TV
-            val have: Map<String, List<Channel>?> = if (refresh) emptyMap() else sorted.associateWith { Lists.load(this, it, false, offline = true) }
-            Log.i(tag, "load: ${have.values.count { it != null }}/${sorted.size} lists from the TV, ${have.values.sumOf { it?.size ?: 0 }} channels, ${System.currentTimeMillis() - t0} ms")
             val now = System.currentTimeMillis()
-            val todo = sorted.filter { refresh || have[it] == null || now - prefs.getLong("loaded_$it", 0) > DAY_MS }
-            var first = true
-            if (have.values.any { it != null }) {
-                val left = todo.size
-                ui.post { if (gen == loadGen) showLoaded(sorted, have, refresh = false, first = true, pending = left, then = then) }
-                first = false
+            // a list is downloaded again 3 days after the last try (a failed one: after 6 hours), or on request
+            val todo = sorted.filter { refresh || now - prefs.getLong("loaded_$it", 0) > DAY_MS }
+            // 1. what is on the TV: all the channels in one file, else list by list
+            var shown = false
+            if (!refresh) {
+                val snap = Snapshot.read(this, sorted.joinToString("\n"))
+                if (snap != null) {
+                    Log.i(tag, "load: ${snap.second.size} channels from the snapshot, ${System.currentTimeMillis() - t0} ms")
+                    ui.post { if (gen == loadGen) showChannels(snap.second, snap.first, false, true, todo.size, 0, then) }
+                    shown = true
+                } else {
+                    val have = sorted.associateWith { Lists.load(this, it, false, offline = true) }
+                    Log.i(tag, "load: ${have.values.count { it != null }}/${sorted.size} lists from the TV, ${System.currentTimeMillis() - t0} ms")
+                    if (have.values.any { it != null }) {
+                        ui.post { if (gen == loadGen) showLoaded(sorted, have, refresh = false, first = true, pending = todo.size, then = then) }
+                        shown = true
+                    }
+                }
             }
-            // old indexes (a day; .bin a week) are renewed in the background
+            // old indexes (a week; .bin a month) are renewed in the background
             if (!refresh) fetchRun.execute { runCatching { Lists.catalog(this, false) } }
             if (todo.isEmpty()) return@execute
-            // 2. the rest from the network, in the background
-            val firstShow = first
+            // 2. the due lists from the network, in the background; shown again only if one changed
+            val firstShow = !shown
             fetchRun.execute {
                 val done = java.util.concurrent.atomic.AtomicInteger()
                 val jobs = todo.map { id ->
-                    fetchPool.submit<List<Channel>?> {
-                        if (gen != loadGen) return@submit null
+                    fetchPool.submit<Boolean> {
+                        if (gen != loadGen) return@submit false
+                        val before = Lists.stamp(this, id)
                         val l = Lists.load(this, id, true)
-                        if (l != null) prefs.edit().putLong("loaded_$id", System.currentTimeMillis()).apply()
+                        val at = System.currentTimeMillis()
+                        prefs.edit().putLong("loaded_$id", if (l != null) at else at - DAY_MS + 6 * 3600_000L).apply()
                         val n = done.incrementAndGet()
                         if (firstShow || refresh) ui.post { if (gen == loadGen) status("Scarico elenchi $n/${todo.size}…") }
-                        l
+                        l != null && Lists.stamp(this, id) != before
                     }
                 }
-                val got = todo.zip(jobs.map { runCatching { it.get() }.getOrNull() }).toMap()
+                val changed = jobs.map { runCatching { it.get() }.getOrDefault(false) }.any { it }
                 if (gen != loadGen) return@execute
-                val changed = firstShow || todo.any { got[it] != null && got[it] != have[it] }
-                val lists = sorted.associateWith { got[it] ?: have[it] }
+                if (!firstShow && !refresh && !changed) {
+                    ui.post { if (gen == loadGen) status("${channels.size} canali") }
+                    return@execute
+                }
+                val lists = sorted.associateWith { Lists.load(this, it, false, offline = true) }
                 ui.post {
-                    if (gen != loadGen) return@post
-                    if (changed) showLoaded(sorted, lists, refresh, firstShow, 0, if (firstShow) then else null)
-                    else status("${channels.size} canali")
+                    if (gen == loadGen) showLoaded(sorted, lists, refresh, firstShow, 0, if (firstShow) then else null)
                 }
             }
         }
     }
 
-    /** Shows the loaded lists; on the [first] show of a load it also starts the last channel and runs [then]. */
+    /** Shows the loaded lists (and saves them as the [Snapshot] for the next start). */
     private fun showLoaded(
         ids: List<String>, lists: Map<String, List<Channel>?>, refresh: Boolean, first: Boolean, pending: Int,
         then: (() -> Unit)?,
     ) {
         val loaded = ids.mapNotNull { lists[it] }
-        val t0 = System.currentTimeMillis()
-        val failed = ids.size - loaded.size
         val unique = loaded.flatten().distinctBy { it.key }
+        val titles = loaded.map { it.first().source }
+        if (unique.isNotEmpty()) snapExec.execute { runCatching { Snapshot.write(this, ids.joinToString("\n"), titles, unique) } }
+        showChannels(unique, titles, refresh, first, pending, ids.size - loaded.size, then)
+    }
+
+    private val snapExec = Executors.newSingleThreadExecutor()
+
+    /** Shows [unique]; on the [first] show of a load it also starts the last channel and runs [then]. */
+    private fun showChannels(
+        unique: List<Channel>, titles: List<String>, refresh: Boolean, first: Boolean, pending: Int, failed: Int,
+        then: (() -> Unit)?,
+    ) {
+        val t0 = System.currentTimeMillis()
         if (unique.isEmpty()) {
             if (pending > 0) return
             status("Elenchi non disponibili: controlla la connessione e premi ≡ per riprovare")
             showPanel()
             return
         }
-        setChannels(unique, loaded.map { it.first().source })
+        setChannels(unique, titles)
         Log.i(tag, "show: ${unique.size} channels in ${System.currentTimeMillis() - t0} ms")
         val note = when {
             pending > 0 -> "  ·  aggiorno $pending elenchi…"

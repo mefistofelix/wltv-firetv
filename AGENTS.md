@@ -25,7 +25,8 @@ N = run number = versionCode). No local JDK/SDK on the dev PC.
 - `Lists.kt` — sources, several on at once (prefs string set `sources`): `wltv:<Name>` (all.json), `world:<cc>`
   (ListWorldTv.bin → iptv-org M3U per country), `cam:<Country>` (ListSkyLineWebcam.bin), `radio:<CC>` (ListWorldRadio.bin +
   `worldradio/<CC>.bin`), `custom`. The .bin files on `www.worldtvlive.eu/world/files` are base64 of raw deflate.
-  Cache in `files/`: `loadList` shows the saved copies first (`load(offline = true)`), then downloads missing or
+  Cache in `files/`: `loadList` shows `Snapshot` (files/channels.snap, every channel shown in one file, valid for the
+  same lists on) or else the saved copies (`load(offline = true)`), then downloads lists not tried for 3 days (failed: 6 h) or
   3-day-old lists `FETCH_THREADS` at a time (`fetchPool`, `loadGen` drops stale loads) and shows again only on changes;
   `prune` deletes the files of lists that are off. The start reads the catalog from the TV only (`catalog(offline = true)`,
   the start must never wait for the network); then the index is renewed in the background after a week (.bin after a month) or on long Menu.
