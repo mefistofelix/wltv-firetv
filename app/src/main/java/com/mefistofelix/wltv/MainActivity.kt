@@ -357,7 +357,8 @@ class MainActivity : Activity() {
         status(if (refresh) "Aggiorno ${ids.size} elenchi…" else "Caricamento elenchi…")
         val t0 = System.currentTimeMillis()
         net.execute {
-            val order = Lists.catalog(this, refresh).values.flatten().map { it.id }
+            // the indexes on the TV, whatever their age: the start never waits for the network (they are renewed below)
+            val order = Lists.catalog(this, refresh, offline = !refresh).values.flatten().map { it.id }
             Log.i(tag, "load: catalog ${System.currentTimeMillis() - t0} ms")
             val sorted = ids.sortedBy { order.indexOf(it).let { i -> if (i < 0) Int.MAX_VALUE else i } }
             runCatching { Lists.prune(this, ids) }
@@ -372,6 +373,8 @@ class MainActivity : Activity() {
                 ui.post { if (gen == loadGen) showLoaded(sorted, have, refresh = false, first = true, pending = left, then = then) }
                 first = false
             }
+            // old indexes (a day; .bin a week) are renewed in the background
+            if (!refresh) fetchRun.execute { runCatching { Lists.catalog(this, false) } }
             if (todo.isEmpty()) return@execute
             // 2. the rest from the network, in the background
             val firstShow = first

@@ -27,7 +27,9 @@ N = run number = versionCode). No local JDK/SDK on the dev PC.
   `worldradio/<CC>.bin`), `custom`. The .bin files on `www.worldtvlive.eu/world/files` are base64 of raw deflate.
   Cache in `files/`: `loadList` shows the saved copies first (`load(offline = true)`), then downloads missing or
   day-old lists `FETCH_THREADS` at a time (`fetchPool`, `loadGen` drops stale loads) and shows again only on changes;
-  `prune` deletes the files of lists that are off. The catalog index is re-read after a day (.bin after a week) or on long Menu.
+  `prune` deletes the files of lists that are off. The start reads the catalog from the TV only (`catalog(offline = true)`,
+  the start must never wait for the network); then the index is renewed in the background after a day (.bin after a week) or on long Menu.
+  The last channel is saved whole (`lastChannel`) and starts before the lists are read.
 - `Epg.kt` — WLTV XMLTV guide `epg-guide.com/wltv.xz` (8 MiB XZ dictionary), downloaded at most every 12 h, parsed
   with XmlPullParser keeping now-1h..now+30h; channels matched by tvg-id, then display name. Feeds rows, banner,
   guide mode, programme search and the channel icon map of `Logos`.

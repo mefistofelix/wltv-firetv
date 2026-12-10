@@ -51,21 +51,24 @@ object Lists {
      * missing, or old (the WLTV index after a day, the .bin resources after a week).
      */
     @Volatile private var memo: Map<String, List<Source>>? = null
+    @Volatile private var memoOffline = false
 
-    fun catalog(c: Context, refresh: Boolean): Map<String, List<Source>> {
-        if (!refresh) memo?.let { return it }
+    /** [offline]: only the copies on the TV, whatever their age (the start must not wait for the network). */
+    fun catalog(c: Context, refresh: Boolean, offline: Boolean = false): Map<String, List<Source>> {
+        if (!refresh) memo?.let { if (offline || !memoOffline) return it }
         val out = LinkedHashMap<String, List<Source>>()
-        out[SECTIONS[0]] = wltv(c, refresh)
-        out[SECTIONS[1]] = runCatching { world(c, refresh).map { Source("world:" + it.first, it.second, SECTIONS[1]) } }.getOrDefault(emptyList())
-        out[SECTIONS[2]] = runCatching { cams(c, refresh).map { Source("cam:" + it, it, SECTIONS[2]) } }.getOrDefault(emptyList())
-        out[SECTIONS[3]] = runCatching { radios(c, refresh).map { Source("radio:" + it.first, it.second, SECTIONS[3]) } }.getOrDefault(emptyList())
+        out[SECTIONS[0]] = wltv(c, refresh, offline)
+        out[SECTIONS[1]] = runCatching { world(c, refresh, offline).map { Source("world:" + it.first, it.second, SECTIONS[1]) } }.getOrDefault(emptyList())
+        out[SECTIONS[2]] = runCatching { cams(c, refresh, offline).map { Source("cam:" + it, it, SECTIONS[2]) } }.getOrDefault(emptyList())
+        out[SECTIONS[3]] = runCatching { radios(c, refresh, offline).map { Source("radio:" + it.first, it.second, SECTIONS[3]) } }.getOrDefault(emptyList())
         memo = out
+        memoOffline = offline
         return out
     }
 
     fun title(c: Context, id: String): String {
         if (id == CUSTOM) return "Personalizzata"
-        return runCatching { catalog(c, false).values.flatten().firstOrNull { it.id == id }?.let { label(it) } }.getOrNull()
+        return runCatching { catalog(c, false, offline = true).values.flatten().firstOrNull { it.id == id }?.let { label(it) } }.getOrNull()
             ?: id.substringAfter(':')
     }
 
@@ -77,8 +80,8 @@ object Lists {
         else -> s.title
     }
 
-    private fun wltv(c: Context, refresh: Boolean): List<Source> {
-        val text = cached(c, "lists.json", refresh, DAY) { Http.get("$API/all.json").takeIf { it.trimStart().startsWith("[") } }
+    private fun wltv(c: Context, refresh: Boolean, offline: Boolean): List<Source> {
+        val text = cached(c, "lists.json", refresh, DAY, offline && File(c.filesDir, "lists.json").exists()) { Http.get("$API/all.json").takeIf { it.trimStart().startsWith("[") } }
         val out = ArrayList<Source>()
         runCatching {
             val a = JSONArray(text ?: "[]")
@@ -96,8 +99,8 @@ object Lists {
     }
 
     /** (country code, name) of the world TV lists; the regions overlap, so countries are de-duplicated. */
-    private fun world(c: Context, refresh: Boolean): List<Pair<String, String>> {
-        val j = JSONObject(resource(c, "ListWorldTv.bin", refresh) ?: return emptyList())
+    private fun world(c: Context, refresh: Boolean, offline: Boolean): List<Pair<String, String>> {
+        val j = JSONObject(resource(c, "ListWorldTv.bin", refresh, offline && has(c, "ListWorldTv.bin")) ?: return emptyList())
         val seen = LinkedHashMap<String, String>()
         for (region in j.getJSONArray("worlditems").objects()) for (cty in region.optJSONArray("worlditems").objects()) {
             seen.putIfAbsent(cty.optString("code").lowercase(), cty.optString("name"))
@@ -111,7 +114,7 @@ object Lists {
     private fun obj(c: Context, name: String): JSONObject? = synchronized(parsed) {
         val f = File(c.filesDir, "res_" + safe(name) + ".json")
         parsed[name]?.let { if (it.first == f.lastModified()) return it.second }
-        val text = resource(c, name, false) ?: return null
+        val text = resource(c, name, false, offline = has(c, name)) ?: return null
         JSONObject(text).also { parsed[name] = f.lastModified() to it }
     }
 
@@ -123,14 +126,14 @@ object Lists {
         return null
     }
 
-    private fun cams(c: Context, refresh: Boolean): List<String> {
-        val j = JSONObject(resource(c, "ListSkyLineWebcam.bin", refresh) ?: return emptyList())
+    private fun cams(c: Context, refresh: Boolean, offline: Boolean): List<String> {
+        val j = JSONObject(resource(c, "ListSkyLineWebcam.bin", refresh, offline && has(c, "ListSkyLineWebcam.bin")) ?: return emptyList())
         return j.getJSONArray("worlditems").objects().flatMap { it.optJSONArray("worlditems").objects() }
             .map { it.optString("name") }.distinct().sorted()
     }
 
-    private fun radios(c: Context, refresh: Boolean): List<Pair<String, String>> {
-        val a = JSONArray(resource(c, "ListWorldRadio.bin", refresh) ?: return emptyList())
+    private fun radios(c: Context, refresh: Boolean, offline: Boolean): List<Pair<String, String>> {
+        val a = JSONArray(resource(c, "ListWorldRadio.bin", refresh, offline && has(c, "ListWorldRadio.bin")) ?: return emptyList())
         return a.objects().map { it.optString("code") to it.optString("name") }.sortedBy { it.second }
     }
 
@@ -202,6 +205,9 @@ object Lists {
 
     // ------------------------------------------------------------------ files
 
+    /** A copy of resource [name] is on the TV. */
+    private fun has(c: Context, name: String) = File(c.filesDir, resFile(name)).exists()
+
     /** A decoded .bin resource of the addon's file repository (base64 of raw deflate), cached for a week. */
     private fun resource(c: Context, name: String, refresh: Boolean, offline: Boolean = false): String? =
         cached(c, resFile(name), refresh, WEEK, offline) {
@@ -241,7 +247,7 @@ object Lists {
     private fun resFile(name: String) = "res_" + safe(name) + ".json"
 
     private fun radioFile(c: Context, code: String): String? = runCatching {
-        JSONArray(resource(c, "ListWorldRadio.bin", false) ?: "[]").objects()
+        JSONArray(resource(c, "ListWorldRadio.bin", false, offline = has(c, "ListWorldRadio.bin")) ?: "[]").objects()
             .firstOrNull { it.optString("code") == code }?.optString("filename")?.takeIf { it.isNotEmpty() }
     }.getOrNull()
 
