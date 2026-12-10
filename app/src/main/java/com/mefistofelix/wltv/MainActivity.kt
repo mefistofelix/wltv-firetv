@@ -367,7 +367,7 @@ class MainActivity : Activity() {
             val sorted = ids.sortedBy { order.indexOf(it).let { i -> if (i < 0) Int.MAX_VALUE else i } }
             runCatching { Lists.prune(this, ids) }
             val now = System.currentTimeMillis()
-            // a list is downloaded again 3 days after the last try (a failed one: after 6 hours), or on request
+            // a list is downloaded again 3 days after the last try (an empty or unreachable one too), or on request
             val todo = sorted.filter { refresh || now - prefs.getLong("loaded_$it", 0) > DAY_MS }
             // 1. what is on the TV: all the channels in one file, else list by list
             var shown = false
@@ -399,11 +399,9 @@ class MainActivity : Activity() {
                         val before = Lists.stamp(this, id)
                         val l = Lists.load(this, id, true)
                         val at = System.currentTimeMillis()
-                        prefs.edit().putLong("loaded_$id", if (l != null) at else at - DAY_MS + 6 * 3600_000L).apply()
+                        prefs.edit().putLong("loaded_$id", at).apply()
                         val n = done.incrementAndGet()
-                        // counted on all the lists ticked: the ones not due are already up to date
-                        val upToDate = sorted.size - todo.size + n
-                        ui.post { if (gen == loadGen) progress("Aggiorno gli elenchi: $upToDate di ${sorted.size}") }
+                        ui.post { if (gen == loadGen) progress("Aggiorno gli elenchi… ${n * 100 / todo.size}%") }
                         l != null && Lists.stamp(this, id) != before
                     }
                 }
@@ -492,13 +490,11 @@ class MainActivity : Activity() {
         if (pendingQuery == null) anchor = null
     }
 
-    /** "43.699 canali da 438 elenchi  ·  123 vuoti o non raggiungibili": the same numbers as Elenchi. */
+    /** "43.699 canali da 438 elenchi": the same numbers as Elenchi (lists without channels are not counted). */
     private fun channelsLine(updated: Boolean = false): String {
-        val ticked = Lists.selected(this).size
-        val empty = (ticked - sourceTitles.size).coerceAtLeast(0)
         val n = String.format(Locale.ITALY, "%,d", channels.size)
         return (if (updated) "Elenchi aggiornati: " else "") + "$n canali" +
-            (if (ticked > 1) " da ${sourceTitles.size} elenchi" else "") + (if (empty > 0) "  ·  $empty vuoti o non raggiungibili" else "")
+            (if (sourceTitles.size > 1) " da ${sourceTitles.size} elenchi" else "")
     }
 
     private fun setChannels(list: List<Channel>, titles: List<String>) {
@@ -506,18 +502,16 @@ class MainActivity : Activity() {
         favs.refresh(list)
         byKey = list.associateBy { it.key }
         sourceTitles = titles
-        // one count everywhere: the lists ticked in Elenchi, and how many of them gave channels
-        val ticked = Lists.selected(this).size
-        val name = when {
-            titles.isEmpty() -> ""
-            ticked <= 1 && titles.size == 1 -> titles[0]
-            titles.size >= ticked -> "$ticked elenchi"
-            else -> "${titles.size} di $ticked elenchi con canali"
+        // one count everywhere: the lists with channels (the empty ones are skipped, in Elenchi too)
+        val name = when (titles.size) {
+            0 -> ""
+            1 -> titles[0]
+            else -> "${titles.size} elenchi"
         }
         header.text = "Fire TV Live ${updater.installedCode}"
         listName = name
         updateTitle()
-        listButton.text = "Elenchi ($ticked)"
+        listButton.text = "Elenchi (${titles.size})"
         current = current?.let { c -> channels.firstOrNull { it.key == c.key } ?: c }
         rebuild()
         // a search saved at the last exit, or one on while the lists changed: run it again on the new channels, same row
@@ -1123,10 +1117,11 @@ class MainActivity : Activity() {
      */
     private inner class ListsManager(private val cat: Map<String, List<Lists.Source>>) {
         private val before = Lists.selected(this@MainActivity)
-        /** Ticked lists that gave no channels at the last load (empty, or the site did not answer). */
+        /** Lists that gave no channels at the last load: not shown, not counted (they are skipped everywhere). */
         private val emptyIds = prefs.getStringSet("emptyLists", emptySet()).orEmpty()
+        private val shown = cat.mapValues { (_, l) -> l.filter { it.id !in emptyIds } }
         private val chosen = before.toMutableSet()
-        private val sources = Lists.SECTIONS.flatMap { cat[it].orEmpty() }
+        private val sources = Lists.SECTIONS.flatMap { shown[it].orEmpty() }
         private val byId = sources.associateBy { it.id }
         private val norms = sources.associate { it.id to Search.norm(it.title + " " + it.section) }
         private val dialog = android.app.Dialog(this@MainActivity, android.R.style.Theme_DeviceDefault_Dialog_NoActionBar)
@@ -1161,9 +1156,9 @@ class MainActivity : Activity() {
                 }
             }
             for (s in Lists.SECTIONS) {
-                val mine = cat[s].orEmpty().filter { visible(it) }
+                val mine = shown[s].orEmpty().filter { visible(it) }
                 if (mine.isEmpty()) continue
-                out += "$s  ·  ${cat[s].orEmpty().count { it.id in chosen }}/${cat[s].orEmpty().size} attivi"
+                out += "$s  ·  ${shown[s].orEmpty().count { it.id in chosen }}/${shown[s].orEmpty().size} attivi"
                 if (mine.size > 1) out += ALL_PREFIX + s
                 out.addAll(mine)
             }
@@ -1173,8 +1168,7 @@ class MainActivity : Activity() {
             }
             rows = out
             adapter.notifyDataSetChanged()
-            val empty = chosen.count { it in emptyIds }
-            title.text = "Elenchi canali  ·  ${chosen.size} attivi" + (if (empty > 0) " ($empty vuoti o non raggiungibili)" else "") + if (query.isNotEmpty()) "  ·  ricerca “${field.text}”" else ""
+            title.text = "Elenchi canali  ·  ${chosen.count { it !in emptyIds }} attivi" + if (query.isNotEmpty()) "  ·  ricerca “${field.text}”" else ""
         }
 
         /** After a rebuild the same row stays selected (or the same list in its section, or the first row). */
@@ -1226,12 +1220,11 @@ class MainActivity : Activity() {
 
         /** Lists a "Tutti" row acts on: the found ones of its section, or of every section for the global row. */
         private fun allOf(r: String): List<Lists.Source> =
-            (if (r == ALL_LISTS) sources else cat[r.removePrefix(ALL_PREFIX)].orEmpty()).filter { visible(it) }
+            (if (r == ALL_LISTS) sources else shown[r.removePrefix(ALL_PREFIX)].orEmpty()).filter { visible(it) }
 
         private fun label(r: Any): String = when {
-            r is Lists.Source -> r.title + if (r.id in chosen && r.id in emptyIds) "   · vuoto o non raggiungibile" else ""
-            r is String && r.startsWith(ACTIVE_PREFIX) -> (byId[r.removePrefix(ACTIVE_PREFIX)]?.let { Lists.label(it) } ?: r) +
-                if (r.removePrefix(ACTIVE_PREFIX) in emptyIds) "   · vuoto o non raggiungibile" else ""
+            r is Lists.Source -> r.title
+            r is String && r.startsWith(ACTIVE_PREFIX) -> byId[r.removePrefix(ACTIVE_PREFIX)]?.let { Lists.label(it) } ?: r
             r == ALL_LISTS -> "Tutti gli elenchi, di ogni categoria" + if (query.isNotEmpty()) " (quelli trovati)" else ""
             r is String && r.startsWith(ALL_PREFIX) -> "Tutti" + if (query.isNotEmpty()) " (quelli trovati)" else ""
             r == CUSTOM_ROW -> "URL personalizzato di una lista M3U…"
